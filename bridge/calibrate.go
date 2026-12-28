@@ -98,7 +98,14 @@ func findLag(ref, mic []onset, from, to int64) (lag, score, second float64) {
 			second = v
 		}
 	}
-	return float64((best + lo) * gridMs), corr[best] / used, second / math.Max(corr[best], 1e-9)
+	// Scheitelpunkt zwischen den Rasterpunkten bestimmen.
+	fine := 0.0
+	if best > 0 && best < len(corr)-1 {
+		if l, c, r := corr[best-1], corr[best], corr[best+1]; l+r < 2*c {
+			fine = (l - r) / (2 * (l - 2*c + r))
+		}
+	}
+	return (float64(best+lo) + fine) * gridMs, corr[best] / used, second / math.Max(corr[best], 1e-9)
 }
 
 func stats(x []float64) (mean, sd float64) {
@@ -114,7 +121,7 @@ func stats(x []float64) (mean, sd float64) {
 
 // evalCalibration akzeptiert nur eindeutige, in beiden Hälften übereinstimmende Ergebnisse.
 func evalCalibration(ref, mic []onset, from, to int64) (float64, error) {
-	if len(mic) < calSeconds*10 {
+	if float64(len(mic)) < float64(to-from)/1e9*10 {
 		return 0, fmt.Errorf("zu wenige Mikrofondaten (%d Pakete); kommt Multicast 239.0.0.1 im Container an?", len(mic))
 	}
 	lag, score, second := findLag(ref, mic, from, to)
@@ -128,8 +135,26 @@ func evalCalibration(ref, mic []onset, from, to int64) (float64, error) {
 	return lag, nil
 }
 
+// evalPattern wertet das Testmuster aus. spread ist die Abweichung zwischen drei Teilmessungen in ms.
+func evalPattern(ref, mic []onset, from, to int64) (lag, spread float64, err error) {
+	if float64(len(mic)) < float64(to-from)/1e9*10 {
+		return 0, 0, fmt.Errorf("Zu wenige Mikrofondaten (%d Pakete). Kommt Multicast 239.0.0.1 im Container an?", len(mic))
+	}
+	lag, score, second := findLag(ref, mic, from, to)
+	lo, hi := lag, lag
+	for i := range int64(3) {
+		p, _, _ := findLag(ref, mic, from+(to-from)*i/3, from+(to-from)*(i+1)/3)
+		lo, hi = min(lo, p), max(hi, p)
+	}
+	spread = hi - lo
+	if score < 0.15 || second > 0.7 || spread > 30 {
+		return 0, 0, fmt.Errorf("Kein eindeutiges Ergebnis (Übereinstimmung %.0f %%, Streuung %.0f ms). Bitte den Lautsprecher lauter stellen und Nebengeräusche vermeiden.", score*100, spread)
+	}
+	return lag, spread, nil
+}
+
 // recordMic sammelt die Mikrofonpakete des WLED-Geräts.
-func recordMic(ctx context.Context, host string, port int) ([]onset, error) {
+func recordMic(ctx context.Context, host string, port int, d time.Duration) ([]onset, error) {
 	h := host
 	if x, _, err := net.SplitHostPort(host); err == nil {
 		h = x
@@ -145,7 +170,7 @@ func recordMic(ctx context.Context, host string, port int) ([]onset, error) {
 	defer c.Close()
 	var out []onset
 	buf := make([]byte, 256)
-	end := time.Now().Add(calSeconds * time.Second)
+	end := time.Now().Add(d)
 	for time.Now().Before(end) && ctx.Err() == nil {
 		c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 		n, src, err := c.ReadFromUDP(buf)

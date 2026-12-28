@@ -27,10 +27,15 @@ Updates erscheinen in Unraid wie bei anderen Containern. Selbst bauen: `docker b
 
 Am iPhone im AirPlay-Menü Sonos **und** „WLED" auswählen, in WLED einen Effekt mit ♪ oder ♫ wählen.
 
-**Einmessen:** Beim ersten Abspielen sendet WLED etwa 25 s lang seine Mikrofondaten. Aus der Verschiebung zum
-Original berechnet die Bridge den Offset und speichert ihn. Dafür muss die Musik am Mikrofon hörbar sein.
-Nach einem Wechsel von Lautsprecher oder Standort „Neu einmessen" drücken. Klappt es nicht, wird ein
-Schätzwert benutzt; der Regler „Feinabgleich" hilft in beiden Fällen.
+**Einmessen:** Auf der Oberfläche einen AirPlay-Lautsprecher in der Nähe der LEDs wählen und „Automatisch einmessen"
+drücken. Der Container spielt dort etwa 25 s lang ein Testmuster, WLED hört mit seinem Mikrofon zu, und aus der
+Verschiebung ergibt sich der Offset. Der Lautsprecher nutzt seine aktuelle Lautstärke und muss am Mikrofon gut hörbar sein.
+
+**Prüfen:** „Ton und Licht vergleichen" spielt einen Schlag pro Sekunde und lässt die LEDs dazu blitzen. Mit dem Regler
+„Feinabgleich" lässt sich der Rest nach Gehör verschieben, das wirkt sofort.
+
+Währenddessen ist der Container am iPhone nicht auswählbar. Wurde nie eingemessen, versucht er es beim ersten Abspielen
+mit der laufenden Musik (abschaltbar), sonst gilt ein Schätzwert.
 
 ## Einstellungen
 
@@ -45,6 +50,8 @@ gespeichert wurde: `AIRPLAY_NAME`, `WLED_HOSTS` (mit Komma getrennt), `SENSITIVI
 
 - **„WLED" fehlt im AirPlay-Menü:** anderes VLAN oder mDNS blockiert.
 - **Wiedergabe startet nicht:** UDP 319/320 prüfen (nur ein AirPlay-2-Empfänger pro IP).
+- **Kein Lautsprecher in der Liste:** mDNS prüfen. Apple TV und Macs können eine Kopplung verlangen und sind dann nicht nutzbar.
+- **„Uhr des Lautsprechers synchronisiert sich nicht":** UDP 319/320 zwischen Lautsprecher und Container ist blockiert.
 - **Einmessen meldet „zu wenige Mikrofondaten":** Multicast `239.0.0.1` kommt nicht an, IGMP-Snooping bzw. Querier prüfen.
 - **WLED mit Einstellungs-PIN:** Die Umschaltung wird abgelehnt.
 - Die Oberfläche hat keine Anmeldung und gehört nur ins Heimnetz.
@@ -55,4 +62,6 @@ gespeichert wurde: `AIRPLAY_NAME`, `WLED_HOSTS` (mit Komma getrennt), `SENSITIVI
   WLED-Neustart ist wieder das Mikrofon aktiv. Werte, die WLED bei Teil-Updates zurücksetzen würde
   (FPS, Auto-Weiß, Gamma, Fernbedienungen), schickt die Bridge unverändert mit.
 - Tests: `docker run --rm -v "$PWD/bridge":/src -w /src golang:1.26-alpine go test ./...`
-- `test/` enthält WLED-Attrappe und AirPlay-Testsender (klassisches AirPlay; der PTP-Teil von AirPlay 2 braucht ein Apple-Gerät).
+- `test/` enthält WLED-Attrappe und AirPlay-Testsender (klassisches AirPlay). AirPlay 2 lässt sich mit einem zweiten Container als Lautsprecher testen..
+- Zum Einmessen liegt im Image [cliairplay](https://github.com/music-assistant/airplay-cli) von Music Assistant (GPL-3.0,
+  Lizenztexte unter `/opt/cliairplay`). Es läuft als eigenes Programm; solange ruht der AirPlay-Empfang, weil beide UDP 319/320 brauchen.

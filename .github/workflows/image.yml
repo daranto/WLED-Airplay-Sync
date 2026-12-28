@@ -63,6 +63,7 @@ jobs:
           docker exec starttest pidof nqptp
           docker exec starttest pidof shairport-sync
           docker exec starttest shairport-sync -V | tee version.txt
+          docker exec starttest /opt/cliairplay/cliairplay --check
           grep -q AirPlay2 version.txt
           grep -q blockaudio version.txt
           docker stop starttest

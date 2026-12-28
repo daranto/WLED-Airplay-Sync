@@ -20,6 +20,8 @@ type Config struct {
 	StateFile    string
 	SettingsFile string
 	NameFile     string
+	PauseFile    string // vorhanden = entrypoint.sh hält den Empfang an
+	Sender       string // Pfad zu cliairplay
 	Listen       string
 }
 
@@ -27,6 +29,7 @@ type Config struct {
 type State struct {
 	AcousticMs *float64       `json:"acoustic_ms,omitempty"` // gemessene Schallverzögerung am Mikrofon
 	CalAt      string         `json:"calibrated_at,omitempty"`
+	CalSpeaker string         `json:"calibrated_with,omitempty"`
 	TrimMs     float64        `json:"trim_ms"`
 	Original   map[string]int `json:"original_mode"` // Sync-Modus vor der ersten Übernahme
 }
@@ -62,6 +65,10 @@ type Bridge struct {
 	activeAt  int64
 	active    bool
 	testUntil int64
+	job       string // "", "measure" oder "listen"
+	jobMsg    string
+	jobErr    string
+	jobCancel context.CancelFunc
 	wake      chan struct{}
 }
 
@@ -444,6 +451,7 @@ func (b *Bridge) calibrate(ctx context.Context, h *host) {
 		b.calMsg = "fehlgeschlagen: " + err.Error()
 	} else {
 		b.st.AcousticMs = &acoustic
+		b.st.CalSpeaker = ""
 		b.st.CalAt = time.Now().Format("2006-01-02 15:04")
 		b.calMsg = "erfolgreich"
 		b.save()
@@ -459,7 +467,7 @@ func (b *Bridge) runCalibration(ctx context.Context, h *host) (float64, error) {
 		if ok {
 			time.Sleep(1500 * time.Millisecond) // Pegelregelung einschwingen lassen
 			from := now()
-			mic, err := recordMic(ctx, h.addr, port)
+			mic, err := recordMic(ctx, h.addr, port, calSeconds*time.Second)
 			if err != nil {
 				return 0, err
 			}

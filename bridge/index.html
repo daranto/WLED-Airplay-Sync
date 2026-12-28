@@ -13,9 +13,9 @@ p{margin:.25rem 0}.mut{color:var(--mut);font-size:.9rem}.err{color:var(--acc)}
 .host{border-top:1px solid var(--line);padding:.6rem 0;overflow-wrap:anywhere}
 button{font:inherit;padding:.5rem .9rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;cursor:pointer;margin:.5rem .5rem 0 0}
 button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}
-input[type=text],input[type=number],textarea{box-sizing:border-box;width:100%;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+input[type=text],input[type=number],textarea,select{box-sizing:border-box;width:100%;max-width:100%;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
 input[type=number]{width:8rem}input[type=checkbox]{accent-color:var(--acc);margin-right:.5rem}
-:is(input,textarea,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+:is(input,textarea,select,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 fieldset{border:0;margin:0;padding:0}.f{margin:1rem 0}.f label{display:block}.f .mut{margin:0}
 input[type=range]{width:100%;accent-color:var(--acc)}
 </style>
@@ -26,10 +26,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <h2>Synchronität</h2>
 <p id="cal"></p>
 <p id="calmsg" class="mut"></p>
-<button id="bcal">Neu einmessen</button><button id="breset">Messung verwerfen</button>
+<div class="f"><label for="spk">Lautsprecher in der Nähe der LEDs</label><select id="spk"><option value="">Suche …</option></select>
+<p class="mut">Spielt ein Testmuster in der aktuellen Lautstärke. So lange ist dieses Gerät am iPhone nicht auswählbar.</p></div>
+<button id="bmeas">Automatisch einmessen</button><button id="blisten">Ton und Licht vergleichen</button><button id="bstop" hidden>Stopp</button><button id="bfind">Neu suchen</button>
+<p id="job" role="status"></p>
 <h2><label for="trim">Feinabgleich: <span id="tv">0</span> ms</label></h2>
 <input id="trim" type="range" min="-300" max="300" step="5" value="0">
 <p class="mut">Licht zu spät: nach links. Licht zu früh: nach rechts.</p>
+<details><summary>Weitere Möglichkeiten</summary>
+<p class="mut">Mit laufender Musik messen: am iPhone Lautsprecher und dieses Gerät auswählen, dann starten.</p>
+<button id="bcal">Mit Musik einmessen</button><button id="breset">Messung verwerfen</button></details>
 <h2>Test</h2>
 <p class="mut">Schickt 20 Sekunden lang künstliche Beats an WLED, ohne Ton und ohne AirPlay.</p>
 <button id="btest">Testsignal starten</button>
@@ -54,8 +60,20 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 const $=i=>document.getElementById(i),bars=$('bars');
 for(let i=0;i<16;i++)bars.append(document.createElement('i'));
 let drag=false;
-async function post(u){$('msg').textContent='';try{const r=await fetch(u,{method:'POST'});if(!r.ok)$('msg').textContent=(await r.json()).error}catch{$('msg').textContent='Dienst nicht erreichbar'}}
+let hold=0;
+async function post(u,m=$('msg')){const err=t=>{m.textContent=t;m.className='err';hold=Date.now()+6000};m.textContent='';hold=0;
+  try{const r=await fetch(u,{method:'POST'});if(!r.ok)err((await r.json()).error)}catch{err('Dienst nicht erreichbar')}}
 $('bcal').onclick=()=>post('api/calibrate');$('breset').onclick=()=>post('api/calibration/reset');$('btest').onclick=()=>post('api/test');
+const spk=$('spk');let last='';try{last=localStorage.spk||''}catch{}
+async function find(){$('bfind').disabled=true;const cur=spk.value||last;
+  try{const r=await fetch('api/speakers'),l=await r.json();if(!r.ok)throw Error(l.error);
+    spk.replaceChildren(new Option(l.length?'Bitte wählen':'Keine Lautsprecher gefunden',''),...l.map(s=>new Option(s.name,s.id)));
+    if(l.some(s=>s.id===cur))spk.value=cur}
+  catch(e){spk.replaceChildren(new Option(e.message||'Suche fehlgeschlagen',''))}
+  $('bfind').disabled=false}
+spk.onchange=()=>{try{localStorage.spk=spk.value}catch{}};
+const job=k=>post('api/speaker/'+k+'?id='+encodeURIComponent(spk.value),$('job'));
+$('bmeas').onclick=()=>job('measure');$('blisten').onclick=()=>job('listen');$('bstop').onclick=()=>post('api/speaker/stop',$('job'));$('bfind').onclick=find;find();
 $('trim').oninput=e=>{drag=true;$('tv').textContent=e.target.value};
 $('trim').onchange=async e=>{await post('api/trim?ms='+e.target.value);drag=false};
 const fs=document.querySelector('#set fieldset');
@@ -77,15 +95,17 @@ async function tick(){
   try{
     const s=await(await fetch('api/status')).json();
     $('name').textContent=s.name+' (AirPlay → WLED)';
-    $('state').textContent=s.test?'Testsignal läuft':!s.hosts.length?'Noch kein WLED eingetragen, bitte unten bei den Einstellungen nachholen':s.active?'AirPlay spielt':s.mic_switch?'Bereit, WLED nutzt das Mikrofon':'Bereit';
+    $('state').textContent=s.job?'Lautsprechertest läuft':s.test?'Testsignal läuft':!s.hosts.length?'Noch kein WLED eingetragen, bitte unten bei den Einstellungen nachholen':s.active?'AirPlay spielt':s.mic_switch?'Bereit, WLED nutzt das Mikrofon':'Bereit';
     s.levels.forEach((v,i)=>bars.children[i].style.transform=`scaleY(${v/255})`);
     $('hosts').replaceChildren(...s.hosts.map(h=>{const d=document.createElement('div');d.className='host';
       const a=document.createElement('div');a.textContent=s.mic_switch?`${h.host}: ${h.mode}`:`${h.host}: Umschaltung aus`;
       const m=document.createElement('div');m.className=h.error?'err':'mut';
       m.textContent=h.error||`Offset ${Math.round(h.offset_ms)} ms, Netzlaufzeit ${h.rtt_ms.toFixed(1)} ms, ${h.packets} Pakete`;d.append(a,m);return d}));
-    $('cal').textContent=s.fixed_offset?'Fester Offset aus den Einstellungen':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
+    $('cal').textContent=s.fixed_offset?'Fester Offset aus den Einstellungen':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}${s.calibrated_with?' mit '+s.calibrated_with:''}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
     $('calmsg').textContent=s.calibration?'Letzte Messung '+s.calibration:'';
-    $('bcal').disabled=s.calibrating||s.fixed_offset;
+    $('bcal').disabled=s.calibrating||s.fixed_offset||!!s.job;$('btest').disabled=!!s.job||s.test;
+    $('bmeas').disabled=$('blisten').disabled=!!s.job||!spk.value;$('bstop').hidden=!s.job;spk.disabled=!!s.job;
+    if(Date.now()>hold){$('job').textContent=s.job_err||s.job_msg;$('job').className=s.job_err?'err':''}
     if(!drag){$('trim').value=s.trim_ms;$('tv').textContent=s.trim_ms}
   }catch{$('state').textContent='Dienst nicht erreichbar'}
   setTimeout(tick,document.hidden?2000:120);

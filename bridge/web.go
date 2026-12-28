@@ -30,7 +30,7 @@ func (b *Bridge) status() obj {
 	}
 	return obj{"name": b.cfg.Name, "active": b.active, "hosts": hs, "levels": levels, "trim_ms": b.st.TrimMs,
 		"acoustic_ms": b.st.AcousticMs, "calibrated_at": b.st.CalAt, "calibration": b.calMsg,
-		"calibrating": b.calHost != nil, "mic_switch": b.cfg.MicSwitch, "fixed_offset": b.cfg.FixedOffset != nil, "test": b.testUntil > now()}
+		"calibrated_with": b.st.CalSpeaker, "job": b.job, "job_msg": b.jobMsg, "job_err": b.jobErr, "calibrating": b.calHost != nil, "mic_switch": b.cfg.MicSwitch, "fixed_offset": b.cfg.FixedOffset != nil, "test": b.testUntil > now()}
 }
 
 func (b *Bridge) routes(ctx context.Context) http.Handler {
@@ -74,7 +74,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	})
 	m.HandleFunc("POST /api/calibrate", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
-		ok := b.active && b.cfg.MicSwitch && b.testUntil < now()
+		ok := b.active && b.cfg.MicSwitch && b.testUntil < now() && b.job == ""
 		if ok {
 			b.calReq = true
 		}
@@ -87,10 +87,39 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	})
 	m.HandleFunc("POST /api/calibration/reset", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
-		b.st.AcousticMs, b.st.CalAt, b.calMsg, b.calTries = nil, "", "", 3
+		b.st.AcousticMs, b.st.CalAt, b.st.CalSpeaker, b.calMsg, b.calTries = nil, "", "", "", 3
 		b.save()
 		b.mu.Unlock()
 		reply(w, 200, obj{"ok": true})
+	})
+	m.HandleFunc("GET /api/speakers", func(w http.ResponseWriter, r *http.Request) {
+		l, err := findSpeakers(r.Context())
+		if err != nil {
+			reply(w, 500, obj{"error": err.Error()})
+			return
+		}
+		reply(w, 200, l)
+	})
+	m.HandleFunc("POST /api/speaker/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		kind := r.PathValue("kind")
+		if kind == "stop" {
+			b.mu.Lock()
+			if b.job != "" {
+				b.jobCancel()
+			}
+			b.mu.Unlock()
+			reply(w, 200, obj{"ok": true})
+			return
+		}
+		if kind != "measure" && kind != "listen" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := b.startJob(kind, r.URL.Query().Get("id")); err != nil {
+			reply(w, 409, obj{"error": err.Error()})
+			return
+		}
+		reply(w, 202, obj{"ok": true})
 	})
 	m.HandleFunc("POST /api/trim", func(w http.ResponseWriter, r *http.Request) {
 		v, err := strconv.ParseFloat(r.URL.Query().Get("ms"), 64)

@@ -65,6 +65,8 @@ func main() {
 		StateFile:    env("STATE_FILE", "/data/state.json"),
 		SettingsFile: env("SETTINGS_FILE", "/data/settings.json"),
 		NameFile:     env("NAME_FILE", ""),
+		PauseFile:    env("PAUSE_FILE", ""),
+		Sender:       env("AIRPLAY_SENDER", "/opt/cliairplay/cliairplay"),
 		Listen:       ":" + env("WEB_PORT", "8080"),
 	}
 	cfg.Settings = loadSettings(cfg.SettingsFile, def)
