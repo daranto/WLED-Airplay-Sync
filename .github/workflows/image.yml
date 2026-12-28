@@ -52,17 +52,21 @@ jobs:
 
       - name: Starttest
         run: |
-          docker run -d --name t --cap-add=SYS_NICE -p 127.0.0.1:8080:8080 airplay-wled:test
+          docker run -d --name starttest --cap-add=SYS_NICE -p 127.0.0.1:8080:8080 airplay-wled:test
           sleep 10
-          docker logs t
+          docker logs starttest
           curl -fsS --retry 5 --retry-all-errors http://127.0.0.1:8080/api/status
-          docker exec t pidof nqptp
-          docker exec t pidof shairport-sync
-          docker exec t shairport-sync -V | tee version.txt
+          curl -fsS http://127.0.0.1:8080/api/settings -d '{"name":"Umbenannt"}'
+          sleep 5
+          docker logs starttest
+          docker exec starttest avahi-browse -apt | grep Umbenannt
+          docker exec starttest pidof nqptp
+          docker exec starttest pidof shairport-sync
+          docker exec starttest shairport-sync -V | tee version.txt
           grep -q AirPlay2 version.txt
           grep -q blockaudio version.txt
-          docker stop t
-          test "$(docker inspect -f '{{.State.ExitCode}}' t)" = 0
+          docker stop starttest
+          test "$(docker inspect -f '{{.State.ExitCode}}' starttest)" = 0
 
       - name: Anmelden
         if: github.event_name != 'pull_request'

@@ -17,8 +17,8 @@ WLED Audio Sync (V2) an WLED. Beim Abspielen schaltet WLED auf AirPlay, danach z
 
        wget -O /boot/config/plugins/dockerMan/templates-user/my-airplay-wled.xml https://raw.githubusercontent.com/daranto/WLED-Airplay-Sync/main/unraid/airplay-wled.xml
 
-2. Docker → Add Container → Template `airplay-wled`. Netzwerk `br0`, eine freie feste IP und die WLED-Adresse eintragen.
-3. Oberfläche öffnen (`http://<Container-IP>:8080`) und „Testsignal starten". Die LEDs reagieren ohne Ton.
+2. Docker → Add Container → Template `airplay-wled`. Netzwerk `br0`, eine freie feste IP eintragen.
+3. Oberfläche öffnen (`http://<Container-IP>:8080`), WLED-Adresse eintragen, speichern und „Testsignal starten". Die LEDs reagieren ohne Ton.
 
 Das Image `ghcr.io/daranto/wled-airplay-sync:latest` (x86-64) baut GitHub Actions bei jeder Änderung auf `main`.
 Updates erscheinen in Unraid wie bei anderen Containern. Selbst bauen: `docker build -t airplay-wled .`
@@ -34,16 +34,12 @@ Schätzwert benutzt; der Regler „Feinabgleich" hilft in beiden Fällen.
 
 ## Einstellungen
 
-| Variable | Standard | Bedeutung |
-|---|---|---|
-| `WLED_HOSTS` | – | IP(s) der Controller, mit Komma getrennt |
-| `AIRPLAY_NAME` | `WLED` | Name im AirPlay-Menü |
-| `MIC_SWITCH` | `true` | automatische Umschaltung; bei `false` in WLED selbst „Receive" einstellen |
-| `AUTO_CALIBRATE` | `true` | beim ersten Abspielen einmessen |
-| `OFFSET_MS` | `auto` | feste Zahl schaltet die Automatik ab |
-| `IDLE_SECONDS` | `15` | Stille bis zur Rückkehr zum Mikrofon |
-| `SENSITIVITY` | `1` | Stärke der Effekte, 0.1 bis 5 |
-| `WEB_PORT` | `8080` | Port der Oberfläche |
+Alles wird auf der Weboberfläche eingestellt und gilt sofort: AirPlay-Name, WLED-Adressen, Empfindlichkeit,
+Mikrofon-Umschaltung, Wartezeit, automatisches Einmessen und fester Offset. Gespeichert wird in `/data/settings.json`.
+
+Für Compose lassen sich Startwerte als Variablen setzen. Sie gelten nur, bis zum ersten Mal auf der Oberfläche
+gespeichert wurde: `AIRPLAY_NAME`, `WLED_HOSTS` (mit Komma getrennt), `SENSITIVITY`, `MIC_SWITCH`, `IDLE_SECONDS`,
+`AUTO_CALIBRATE`, `OFFSET_MS` (`auto` oder Zahl). Immer als Variable: `WEB_PORT` (Standard 8080) und `ENABLE_AVAHI`.
 
 ## Fehlersuche
 

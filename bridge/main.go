@@ -44,48 +44,53 @@ func envBool(k string, def bool) bool {
 func main() {
 	log.SetFlags(log.Ltime)
 	log.SetPrefix("bridge ")
-	cfg := Config{
-		Pipe:        env("AUDIO_PIPE", "/tmp/shairport-sync-blockaudio"),
-		StateFile:   env("STATE_FILE", "/data/state.json"),
-		Listen:      ":" + env("WEB_PORT", "8080"),
+	// Umgebungsvariablen sind nur Startwerte. Sobald auf der Webseite gespeichert wurde, gilt die Datei.
+	def := Settings{
 		Name:        env("AIRPLAY_NAME", "WLED"),
-		Sensitivity: envNum("SENSITIVITY", 1, 0.1, 5),
+		Hosts:       strings.Split(env("WLED_HOSTS", ""), ","),
 		MicSwitch:   envBool("MIC_SWITCH", true),
 		AutoCal:     envBool("AUTO_CALIBRATE", true),
-		Idle:        time.Duration(envNum("IDLE_SECONDS", 15, 2, 3600) * float64(time.Second)),
+		IdleSeconds: envNum("IDLE_SECONDS", 15, 2, 3600),
+		Sensitivity: envNum("SENSITIVITY", 1, 0.1, 5),
 	}
 	if s := env("OFFSET_MS", "auto"); s != "auto" {
 		v := envNum("OFFSET_MS", 0, -900, 2000)
-		cfg.FixedOffset = &v
+		def.FixedOffset = &v
 	}
-	seen := map[string]bool{}
-	for h := range strings.SplitSeq(env("WLED_HOSTS", ""), ",") {
-		h = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(h), "http://"), "/")
-		if h != "" && !seen[h] {
-			seen[h] = true
-			cfg.Hosts = append(cfg.Hosts, h)
-		}
+	if err := def.normalize(); err != nil {
+		log.Fatalf("Umgebungsvariablen: %v", err)
 	}
-	if len(cfg.Hosts) == 0 {
-		log.Print("WARNUNG: WLED_HOSTS ist leer, es wird nichts gesendet")
+	cfg := Config{
+		Pipe:         env("AUDIO_PIPE", "/tmp/shairport-sync-blockaudio"),
+		StateFile:    env("STATE_FILE", "/data/state.json"),
+		SettingsFile: env("SETTINGS_FILE", "/data/settings.json"),
+		NameFile:     env("NAME_FILE", ""),
+		Listen:       ":" + env("WEB_PORT", "8080"),
 	}
+	cfg.Settings = loadSettings(cfg.SettingsFile, def)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	b := newBridge(cfg)
+	b := newBridge(ctx, cfg)
+	if err := b.publishName(cfg.Name); err != nil {
+		log.Fatalf("AirPlay-Name: %v", err)
+	}
+	hosts := cfg.Hosts
+	b.mu.Lock()
+	b.syncHosts()
+	b.mu.Unlock()
 	go b.readPipe(ctx)
 	go b.control(ctx)
-	for _, h := range b.hosts {
-		go b.sendLoop(ctx, h)
-		go b.controlHost(ctx, h)
-	}
 	srv := &http.Server{Addr: cfg.Listen, Handler: b.routes(ctx), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 			log.Fatalf("Weboberfläche: %v", err)
 		}
 	}()
-	log.Printf("bereit: WLED %v, Oberfläche %s", cfg.Hosts, cfg.Listen)
+	log.Printf("bereit: WLED %v, Oberfläche %s", hosts, cfg.Listen)
+	if len(hosts) == 0 {
+		log.Print("Noch kein WLED eingetragen, bitte auf der Weboberfläche nachholen")
+	}
 	<-ctx.Done()
 	b.shutdown()
 }

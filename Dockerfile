@@ -50,8 +50,7 @@ COPY --from=shairport /src/shairport-sync /usr/local/bin/
 COPY --from=bridge /wled-bridge /usr/local/bin/
 COPY rootfs/ /
 RUN chmod +x /entrypoint.sh
-ENV AIRPLAY_NAME=WLED WLED_HOSTS= MIC_SWITCH=true AUTO_CALIBRATE=true OFFSET_MS=auto \
-    SENSITIVITY=1 IDLE_SECONDS=15 WEB_PORT=8080 ENABLE_AVAHI=1 TZ=Europe/Berlin
+ENV WEB_PORT=8080 ENABLE_AVAHI=1 TZ=Europe/Berlin
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \

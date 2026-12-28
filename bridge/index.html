@@ -13,6 +13,10 @@ p{margin:.25rem 0}.mut{color:var(--mut);font-size:.9rem}.err{color:var(--acc)}
 .host{border-top:1px solid var(--line);padding:.6rem 0;overflow-wrap:anywhere}
 button{font:inherit;padding:.5rem .9rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;cursor:pointer;margin:.5rem .5rem 0 0}
 button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=number],textarea{box-sizing:border-box;width:100%;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+input[type=number]{width:8rem}input[type=checkbox]{accent-color:var(--acc);margin-right:.5rem}
+:is(input,textarea,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+fieldset{border:0;margin:0;padding:0}.f{margin:1rem 0}.f label{display:block}.f .mut{margin:0}
 input[type=range]{width:100%;accent-color:var(--acc)}
 </style>
 <h1 id="name">AirPlay → WLED</h1>
@@ -30,6 +34,22 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <p class="mut">Schickt 20 Sekunden lang künstliche Beats an WLED, ohne Ton und ohne AirPlay.</p>
 <button id="btest">Testsignal starten</button>
 <p id="msg" class="err" role="status"></p>
+<h2>Einstellungen</h2>
+<form id="set"><fieldset disabled>
+<div class="f"><label for="sname">Name im AirPlay-Menü</label><input id="sname" type="text" maxlength="50" required autocomplete="off">
+<p class="mut">Beim Umbenennen startet der AirPlay-Empfang kurz neu, laufende Musik bricht dort ab.</p></div>
+<div class="f"><label for="shosts">WLED-Adressen</label><textarea id="shosts" rows="2" spellcheck="false" placeholder="z. B. 192.168.1.50"></textarea>
+<p class="mut">IP oder Hostname, eine Adresse pro Zeile.</p></div>
+<div class="f"><label for="ssens">Empfindlichkeit</label><input id="ssens" type="number" min="0.1" max="5" step="0.1" required>
+<p class="mut">0,1 bis 5. Höher bedeutet stärkere Effekte.</p></div>
+<div class="f"><label><input id="smic" type="checkbox">Zwischen Mikrofon und AirPlay umschalten</label>
+<p class="mut">Wenn aus, in WLED selbst den Sync-Modus „Receive“ einstellen.</p></div>
+<div class="f"><label for="sidle">Zurück zum Mikrofon nach Stille (Sekunden)</label><input id="sidle" type="number" min="2" max="3600" step="1" required></div>
+<div class="f"><label><input id="scal" type="checkbox">Beim ersten Abspielen automatisch einmessen</label></div>
+<div class="f"><label><input id="sfix" type="checkbox">Festen Offset statt der Messung benutzen</label>
+<input id="soff" type="number" min="-900" max="2000" step="any" aria-label="Fester Offset in Millisekunden" hidden></div>
+<button>Speichern</button></fieldset>
+<p id="smsg" role="status"></p></form>
 <script>
 const $=i=>document.getElementById(i),bars=$('bars');
 for(let i=0;i<16;i++)bars.append(document.createElement('i'));
@@ -38,17 +58,32 @@ async function post(u){$('msg').textContent='';try{const r=await fetch(u,{method
 $('bcal').onclick=()=>post('api/calibrate');$('breset').onclick=()=>post('api/calibration/reset');$('btest').onclick=()=>post('api/test');
 $('trim').oninput=e=>{drag=true;$('tv').textContent=e.target.value};
 $('trim').onchange=async e=>{await post('api/trim?ms='+e.target.value);drag=false};
+const fs=document.querySelector('#set fieldset');
+function fill(s){$('sname').value=s.name;$('shosts').value=s.hosts.join('\n');$('ssens').value=s.sensitivity;$('smic').checked=s.mic_switch;
+  $('sidle').value=s.idle_seconds;$('scal').checked=s.auto_calibrate;$('sfix').checked=s.offset_ms!=null;$('soff').value=s.offset_ms??0;fixed()}
+function fixed(){$('soff').hidden=!$('sfix').checked;$('soff').disabled=!$('sfix').checked}
+$('sfix').onchange=fixed;$('set').oninput=()=>$('smsg').textContent='';
+async function load(){try{const r=await fetch('api/settings');if(!r.ok)throw 0;fill(await r.json());fs.disabled=false}catch{setTimeout(load,2000)}}
+$('set').onsubmit=async e=>{e.preventDefault();const m=$('smsg');m.className='err';m.textContent='';
+  const body=JSON.stringify({name:$('sname').value,hosts:$('shosts').value.split(/[\s,;]+/),sensitivity:+$('ssens').value,mic_switch:$('smic').checked,
+    idle_seconds:+$('sidle').value,auto_calibrate:$('scal').checked,offset_ms:$('sfix').checked?+$('soff').value:null});
+  fs.disabled=true;
+  try{const r=await fetch('api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body}),j=await r.json();
+    if(r.ok){fill(j);m.className='';m.textContent='Gespeichert'}else m.textContent=j.error}
+  catch{m.textContent='Dienst nicht erreichbar'}
+  fs.disabled=false};
+load();
 async function tick(){
   try{
     const s=await(await fetch('api/status')).json();
     $('name').textContent=s.name+' (AirPlay → WLED)';
-    $('state').textContent=s.test?'Testsignal läuft':s.active?'AirPlay spielt':'Bereit, WLED nutzt das Mikrofon';
+    $('state').textContent=s.test?'Testsignal läuft':!s.hosts.length?'Noch kein WLED eingetragen, bitte unten bei den Einstellungen nachholen':s.active?'AirPlay spielt':s.mic_switch?'Bereit, WLED nutzt das Mikrofon':'Bereit';
     s.levels.forEach((v,i)=>bars.children[i].style.transform=`scaleY(${v/255})`);
     $('hosts').replaceChildren(...s.hosts.map(h=>{const d=document.createElement('div');d.className='host';
-      const a=document.createElement('div');a.textContent=`${h.host}: ${h.mode}`;
+      const a=document.createElement('div');a.textContent=s.mic_switch?`${h.host}: ${h.mode}`:`${h.host}: Umschaltung aus`;
       const m=document.createElement('div');m.className=h.error?'err':'mut';
       m.textContent=h.error||`Offset ${Math.round(h.offset_ms)} ms, Netzlaufzeit ${h.rtt_ms.toFixed(1)} ms, ${h.packets} Pakete`;d.append(a,m);return d}));
-    $('cal').textContent=s.fixed_offset?'Fester Offset über OFFSET_MS':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
+    $('cal').textContent=s.fixed_offset?'Fester Offset aus den Einstellungen':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
     $('calmsg').textContent=s.calibration?'Letzte Messung '+s.calibration:'';
     $('bcal').disabled=s.calibrating||s.fixed_offset;
     if(!drag){$('trim').value=s.trim_ms;$('tv').textContent=s.trim_ms}

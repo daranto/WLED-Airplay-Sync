@@ -8,16 +8,9 @@
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Overview>AirPlay-2-Empfänger, der Musik live analysiert und synchron als WLED Audio Sync sendet. Schaltet WLED bei Wiedergabe auf AirPlay und danach zurück aufs Mikrofon.</Overview>
+  <Overview>AirPlay-2-Empfänger, der Musik live analysiert und synchron als WLED Audio Sync sendet. Schaltet WLED bei Wiedergabe auf AirPlay und danach zurück aufs Mikrofon. Alle Einstellungen auf der Weboberfläche.</Overview>
   <Category>MediaApp:Music HomeAutomation:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <ExtraParams>--cap-add=SYS_NICE</ExtraParams>
-  <Config Name="WLED-Adresse" Target="WLED_HOSTS" Default="" Mode="" Description="IP des WLED-Controllers, mehrere mit Komma trennen" Type="Variable" Display="always" Required="true" Mask="false"/>
-  <Config Name="AirPlay-Name" Target="AIRPLAY_NAME" Default="WLED" Mode="" Description="So erscheint das Gerät am iPhone" Type="Variable" Display="always" Required="true" Mask="false">WLED</Config>
-  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/airplay-wled" Mode="rw" Description="Kalibrierung und Geräte-ID" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/airplay-wled</Config>
-  <Config Name="Mikrofon-Umschaltung" Target="MIC_SWITCH" Default="true|false" Mode="" Description="WLED automatisch zwischen Mikrofon und AirPlay umschalten" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
-  <Config Name="Automatisch einmessen" Target="AUTO_CALIBRATE" Default="true|false" Mode="" Description="Offset beim ersten Abspielen über das WLED-Mikrofon messen" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
-  <Config Name="Fester Offset (ms)" Target="OFFSET_MS" Default="auto" Mode="" Description="auto oder eine feste Zahl in Millisekunden" Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
-  <Config Name="Empfindlichkeit" Target="SENSITIVITY" Default="1" Mode="" Description="0.1 bis 5" Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
-  <Config Name="Zurück zum Mikrofon nach (s)" Target="IDLE_SECONDS" Default="15" Mode="" Description="Stille in Sekunden, bis WLED wieder das Mikrofon nutzt" Type="Variable" Display="advanced" Required="false" Mask="false">15</Config>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/airplay-wled" Mode="rw" Description="Einstellungen, Kalibrierung und Geräte-ID" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/airplay-wled</Config>
 </Container>

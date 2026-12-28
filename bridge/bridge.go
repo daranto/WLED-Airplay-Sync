@@ -9,22 +9,18 @@ import (
 	"math"
 	"net"
 	"os"
-	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
 
 type Config struct {
-	Hosts       []string
-	Pipe        string
-	StateFile   string
-	Listen      string
-	Name        string
-	Sensitivity float64
-	FixedOffset *float64 // OFFSET_MS: überschreibt die Automatik
-	MicSwitch   bool
-	AutoCal     bool
-	Idle        time.Duration
+	Settings     // durch b.mu geschützt
+	Pipe         string
+	StateFile    string
+	SettingsFile string
+	NameFile     string
+	Listen       string
 }
 
 // State überlebt Neustarts in /data.
@@ -43,11 +39,15 @@ type host struct {
 	rttMs  float64
 	err    string
 	sent   uint64
+	gone   bool // aus den Einstellungen entfernt
+	cancel context.CancelFunc
 }
 
 type Bridge struct {
-	cfg Config
-	an  *Analyzer
+	cfg   Config
+	ctx   context.Context
+	an    *Analyzer
+	setMu sync.Mutex // serialisiert Änderungen der Einstellungen
 
 	mu        sync.Mutex
 	st        State
@@ -65,8 +65,8 @@ type Bridge struct {
 	wake      chan struct{}
 }
 
-func newBridge(cfg Config) *Bridge {
-	b := &Bridge{cfg: cfg, an: newAnalyzer(cfg.Sensitivity), wake: make(chan struct{}, 1), lastAud: math.MinInt64 / 2}
+func newBridge(ctx context.Context, cfg Config) *Bridge {
+	b := &Bridge{cfg: cfg, ctx: ctx, an: newAnalyzer(cfg.Sensitivity), wake: make(chan struct{}, 1), lastAud: math.MinInt64 / 2}
 	if d, err := os.ReadFile(cfg.StateFile); err == nil {
 		if err := json.Unmarshal(d, &b.st); err != nil {
 			log.Printf("Statusdatei unlesbar, beginne neu: %v", err)
@@ -75,22 +75,37 @@ func newBridge(cfg Config) *Bridge {
 	if b.st.Original == nil {
 		b.st.Original = map[string]int{}
 	}
-	for _, h := range cfg.Hosts {
-		b.hosts = append(b.hosts, &host{addr: h, mode: -1, port: 11988})
-	}
 	return b
+}
+
+// syncHosts gleicht die laufenden Geräte mit den Einstellungen ab; b.mu muss gehalten werden.
+func (b *Bridge) syncHosts() {
+	var hs []*host
+	for _, a := range b.cfg.Hosts {
+		i := slices.IndexFunc(b.hosts, func(h *host) bool { return h.addr == a })
+		if i >= 0 {
+			hs = append(hs, b.hosts[i])
+			continue
+		}
+		ctx, cancel := context.WithCancel(b.ctx)
+		h := &host{addr: a, mode: -1, port: 11988, cancel: cancel}
+		hs = append(hs, h)
+		go b.sendLoop(ctx, h)
+		go b.controlHost(ctx, h)
+	}
+	for _, h := range b.hosts {
+		if !slices.Contains(hs, h) {
+			h.gone = true
+			h.cancel()
+		}
+	}
+	b.hosts = hs
 }
 
 // save schreibt den Status; b.mu muss gehalten werden.
 func (b *Bridge) save() {
 	d, _ := json.MarshalIndent(b.st, "", "  ")
-	tmp := b.cfg.StateFile + ".tmp"
-	os.MkdirAll(filepath.Dir(b.cfg.StateFile), 0o755)
-	err := os.WriteFile(tmp, d, 0o644)
-	if err == nil {
-		err = os.Rename(tmp, b.cfg.StateFile)
-	}
-	if err != nil {
+	if err := writeFile(b.cfg.StateFile, d); err != nil {
 		log.Printf("Status nicht gespeichert: %v", err)
 	}
 }
@@ -271,10 +286,9 @@ func lowerBound(f []Frame, t int64) int {
 
 // desired liefert den Soll-Modus; b.mu muss gehalten werden.
 func (b *Bridge) desired(h *host) int {
-	if h == b.calHost {
+	if managed := b.cfg.MicSwitch && !h.gone; managed && h == b.calHost {
 		return modeSend
-	}
-	if b.active {
+	} else if managed && b.active {
 		return modeReceive
 	}
 	if b.st.Original[h.addr] == modeSend {
@@ -339,15 +353,35 @@ func modeName(m int) string {
 
 func (b *Bridge) controlHost(ctx context.Context, h *host) {
 	var lastCheck, lastRTT time.Time
+	defer func() {
+		// Aus den Einstellungen entfernt: Gerät zurück aufs Mikrofon schalten.
+		b.mu.Lock()
+		release := h.gone && h.mode != -1
+		b.mu.Unlock()
+		if release {
+			c, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			b.apply(c, h)
+		}
+	}()
 	for ctx.Err() == nil {
 		b.mu.Lock()
-		want, known, act := b.desired(h), h.mode, b.active
+		want, known, act, auto := b.desired(h), h.mode, b.active, b.cfg.MicSwitch
 		b.mu.Unlock()
 		since := time.Since(lastCheck)
 		// Aktiv regelmäßig prüfen: Nach einem WLED-Neustart ist dort wieder das Mikrofon aktiv.
-		if b.cfg.MicSwitch && (known == -1 && since > 5*time.Second || known != -1 && known != want || act && since > 30*time.Second) {
+		if auto && (known == -1 && since > 5*time.Second || known != -1 && known != want || act && since > 30*time.Second) {
 			b.apply(ctx, h)
 			lastCheck = time.Now()
+		} else if !auto && known != -1 {
+			// Umschaltung wurde abgeschaltet: einmal zurückstellen, danach nicht mehr anfassen.
+			b.apply(ctx, h)
+			lastCheck = time.Time{}
+			b.mu.Lock()
+			if !b.cfg.MicSwitch {
+				h.mode = -1
+			}
+			b.mu.Unlock()
 		}
 		if time.Since(lastRTT) > 2*time.Minute {
 			if r, ok := measureRTT(h.addr); ok {
@@ -371,7 +405,7 @@ func (b *Bridge) control(ctx context.Context) {
 		}
 		b.mu.Lock()
 		t := now()
-		act := b.lastAud > t-int64(b.cfg.Idle)
+		act := b.lastAud > t-ms(b.cfg.IdleSeconds*1000)
 		if act != b.active {
 			b.active = act
 			if act {
@@ -455,16 +489,17 @@ func (b *Bridge) runCalibration(ctx context.Context, h *host) (float64, error) {
 
 // shutdown schaltet beim Beenden zurück aufs Mikrofon.
 func (b *Bridge) shutdown() {
-	if !b.cfg.MicSwitch {
-		return
-	}
 	b.mu.Lock()
 	b.active, b.calHost = false, nil
+	hosts, auto := b.hosts, b.cfg.MicSwitch
 	b.mu.Unlock()
+	if !auto {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
-	for _, h := range b.hosts {
+	for _, h := range hosts {
 		wg.Go(func() { b.apply(ctx, h) })
 	}
 	wg.Wait()

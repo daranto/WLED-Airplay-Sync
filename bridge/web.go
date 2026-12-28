@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -29,7 +30,7 @@ func (b *Bridge) status() obj {
 	}
 	return obj{"name": b.cfg.Name, "active": b.active, "hosts": hs, "levels": levels, "trim_ms": b.st.TrimMs,
 		"acoustic_ms": b.st.AcousticMs, "calibrated_at": b.st.CalAt, "calibration": b.calMsg,
-		"calibrating": b.calHost != nil, "fixed_offset": b.cfg.FixedOffset != nil, "test": b.testUntil > now()}
+		"calibrating": b.calHost != nil, "mic_switch": b.cfg.MicSwitch, "fixed_offset": b.cfg.FixedOffset != nil, "test": b.testUntil > now()}
 }
 
 func (b *Bridge) routes(ctx context.Context) http.Handler {
@@ -44,6 +45,33 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 		w.Write(indexHTML)
 	})
 	m.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, b.status()) })
+	m.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		b.mu.Lock()
+		s := b.cfg.Settings.clone()
+		b.mu.Unlock()
+		reply(w, 200, s)
+	})
+	m.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		b.mu.Lock()
+		s := b.cfg.Settings.clone() // fehlende Felder bleiben unverändert
+		b.mu.Unlock()
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&s); err != nil {
+			reply(w, 400, obj{"error": "Ungültige Eingabe"})
+			return
+		}
+		if err := s.normalize(); err != nil {
+			reply(w, 400, obj{"error": err.Error()})
+			return
+		}
+		if err := b.update(s); err != nil {
+			log.Printf("Einstellungen: %v", err)
+			reply(w, 500, obj{"error": err.Error()})
+			return
+		}
+		reply(w, 200, s)
+	})
 	m.HandleFunc("POST /api/calibrate", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		ok := b.active && b.cfg.MicSwitch && b.testUntil < now()

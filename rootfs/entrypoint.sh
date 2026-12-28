@@ -2,8 +2,9 @@
 # Startet alle Dienste. Endet einer, endet der Container, und Docker startet ihn neu.
 set -eu
 
-AIRPLAY_NAME=$(printf %s "${AIRPLAY_NAME:-WLED}" | tr -d '"\\\n' | cut -c1-50)
-export AIRPLAY_NAME
+# Hier hinterlegt die Bridge den auf der Webseite eingestellten AirPlay-Namen.
+export NAME_FILE=/run/airplay-name
+rm -f "$NAME_FILE"
 
 # Feste Geräte-ID: Die Container-MAC kann sich bei einem Update ändern oder dem Host gehören.
 mkdir -p /data
@@ -27,13 +28,28 @@ stopping=0
 wled-bridge & bridge=$!
 nqptp & nqptp=$!
 sleep 1
-shairport-sync & sps=$!
+while [ ! -s "$NAME_FILE" ] && kill -0 $bridge 2>/dev/null; do sleep 0.2; done
+
+start_airplay() {
+  name=$(cat "$NAME_FILE" 2>/dev/null || echo WLED)
+  export AIRPLAY_NAME="$name"
+  shairport-sync & sps=$!
+}
+start_airplay
 
 # Erst die Bridge beenden: Sie schaltet WLED zurück aufs Mikrofon.
 trap 'stopping=1; kill -TERM $bridge 2>/dev/null || true' TERM INT
 
 while kill -0 $bridge 2>/dev/null && kill -0 $nqptp 2>/dev/null && kill -0 $sps 2>/dev/null; do
   sleep 1 & wait $! || true
+  if [ "$stopping" = 0 ] && [ "$(cat "$NAME_FILE")" != "$name" ]; then
+    echo "AirPlay-Name geändert, starte den Empfang neu"
+    kill -TERM $sps 2>/dev/null || true
+    i=0
+    while kill -0 $sps 2>/dev/null && [ $i -lt 25 ]; do sleep 0.2; i=$((i+1)); done
+    kill -KILL $sps 2>/dev/null || true
+    start_airplay
+  fi
 done
 kill -TERM $bridge 2>/dev/null || true
 while kill -0 $bridge 2>/dev/null; do sleep 0.2; done
