@@ -51,7 +51,7 @@ trap 'stopping=1; kill -TERM $bridge 2>/dev/null || true' TERM INT
 while kill -0 $bridge 2>/dev/null && kill -0 $nqptp 2>/dev/null && kill -0 $sps 2>/dev/null; do
   sleep 1 & wait $! || true
   if [ "$stopping" = 0 ] && [ "$(cat "$NAME_FILE")" != "$name" ]; then
-    echo "AirPlay-Name geändert, starte den Empfang neu"
+    echo "AirPlay name changed, restarting the receiver"
     stop_proc $sps
     start_airplay
   fi
@@ -71,5 +71,5 @@ kill -TERM $bridge 2>/dev/null || true
 while kill -0 $bridge 2>/dev/null; do sleep 0.2; done
 kill -TERM $sps $nqptp 2>/dev/null || true
 [ "$stopping" = 1 ] && exit 0
-echo "Ein Dienst wurde unerwartet beendet." >&2
+echo "A service exited unexpectedly." >&2
 exit 1

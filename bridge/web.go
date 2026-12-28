@@ -42,6 +42,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	}
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
 		w.Write(indexHTML)
 	})
 	m.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, b.status()) })
@@ -58,16 +59,16 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 		d.DisallowUnknownFields()
 		if err := d.Decode(&s); err != nil {
-			reply(w, 400, obj{"error": "Ungültige Eingabe"})
+			reply(w, 400, obj{"error": msg("Invalid input", "Ungültige Eingabe")})
 			return
 		}
 		if err := s.normalize(); err != nil {
-			reply(w, 400, obj{"error": err.Error()})
+			reply(w, 400, obj{"error": asText(err)})
 			return
 		}
 		if err := b.update(s); err != nil {
-			log.Printf("Einstellungen: %v", err)
-			reply(w, 500, obj{"error": err.Error()})
+			log.Printf("settings: %v", err)
+			reply(w, 500, obj{"error": asText(err)})
 			return
 		}
 		reply(w, 200, s)
@@ -80,14 +81,14 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 		}
 		b.mu.Unlock()
 		if !ok {
-			reply(w, 409, obj{"error": "Bitte zuerst Musik per AirPlay auf Lautsprecher und WLED starten."})
+			reply(w, 409, obj{"error": msg("Please start music via AirPlay on the speaker and on this device first.", "Bitte zuerst Musik per AirPlay auf Lautsprecher und diesem Gerät starten.")})
 			return
 		}
 		reply(w, 202, obj{"ok": true})
 	})
 	m.HandleFunc("POST /api/calibration/reset", func(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
-		b.st.AcousticMs, b.st.CalAt, b.st.CalSpeaker, b.calMsg, b.calTries = nil, "", "", "", 3
+		b.st.AcousticMs, b.st.CalAt, b.st.CalSpeaker, b.calMsg = nil, "", "", Text{}
 		b.save()
 		b.mu.Unlock()
 		reply(w, 200, obj{"ok": true})
@@ -95,7 +96,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	m.HandleFunc("GET /api/speakers", func(w http.ResponseWriter, r *http.Request) {
 		l, err := findSpeakers(r.Context())
 		if err != nil {
-			reply(w, 500, obj{"error": err.Error()})
+			reply(w, 500, obj{"error": asText(err)})
 			return
 		}
 		reply(w, 200, l)
@@ -116,7 +117,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 			return
 		}
 		if err := b.startJob(kind, r.URL.Query().Get("id")); err != nil {
-			reply(w, 409, obj{"error": err.Error()})
+			reply(w, 409, obj{"error": asText(err)})
 			return
 		}
 		reply(w, 202, obj{"ok": true})
@@ -124,7 +125,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	m.HandleFunc("POST /api/trim", func(w http.ResponseWriter, r *http.Request) {
 		v, err := strconv.ParseFloat(r.URL.Query().Get("ms"), 64)
 		if err != nil || !(v >= -500 && v <= 500) {
-			reply(w, 400, obj{"error": "ms muss zwischen -500 und 500 liegen"})
+			reply(w, 400, obj{"error": msg("ms must be between -500 and 500", "ms muss zwischen -500 und 500 liegen")})
 			return
 		}
 		b.mu.Lock()
@@ -135,7 +136,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 	})
 	m.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
 		if !b.runTest(ctx) {
-			reply(w, 409, obj{"error": "Es läuft bereits eine Wiedergabe."})
+			reply(w, 409, obj{"error": msg("Something is already playing.", "Es läuft bereits eine Wiedergabe.")})
 			return
 		}
 		reply(w, 202, obj{"ok": true})
@@ -144,7 +145,7 @@ func (b *Bridge) routes(ctx context.Context) http.Handler {
 		// Fremde Webseiten dürfen nichts auslösen.
 		if o := r.Header.Get("Origin"); r.Method == "POST" && o != "" {
 			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
-				reply(w, 403, obj{"error": "fremde Herkunft"})
+				reply(w, 403, obj{"error": msg("cross-origin request rejected", "Anfrage von fremder Webseite abgelehnt")})
 				return
 			}
 		}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AirPlay → WLED</title>
@@ -16,60 +16,132 @@ button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}
 input[type=text],input[type=number],textarea,select{box-sizing:border-box;width:100%;max-width:100%;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
 input[type=number]{width:8rem}input[type=checkbox]{accent-color:var(--acc);margin-right:.5rem}
 :is(input,textarea,select,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#lang{float:right;margin:0;padding:.2rem .6rem;font-size:.9rem}#hint{border:1px solid var(--acc);border-left-width:5px;border-radius:6px;padding:.9rem 1rem;margin:1rem 0}
 fieldset{border:0;margin:0;padding:0}.f{margin:1rem 0}.f label{display:block}.f .mut{margin:0}
 input[type=range]{width:100%;accent-color:var(--acc)}
 </style>
+<button id="lang" lang="de">Deutsch</button>
 <h1 id="name">AirPlay → WLED</h1>
-<p id="state" class="mut">Verbinde …</p>
+<p id="state" class="mut">Connecting …</p>
 <div id="bars" aria-hidden="true"></div>
 <div id="hosts"></div>
-<h2>Synchronität</h2>
+<div id="hint" hidden><strong>Calibrate first</strong>
+<p>Until then, the delay between sound and light is only an estimate. Choose a speaker near the LEDs and let it play the test sound. It takes about 30 seconds.</p>
+<button id="bhint">Choose speaker</button></div>
+<h2 id="sync">Synchronisation</h2>
 <p id="cal"></p>
 <p id="calmsg" class="mut"></p>
-<div class="f"><label for="spk">Lautsprecher in der Nähe der LEDs</label><select id="spk"><option value="">Suche …</option></select>
-<p class="mut">Spielt ein Testmuster in der aktuellen Lautstärke. So lange ist dieses Gerät am iPhone nicht auswählbar.</p></div>
-<button id="bmeas">Automatisch einmessen</button><button id="blisten">Ton und Licht vergleichen</button><button id="bstop" hidden>Stopp</button><button id="bfind">Neu suchen</button>
+<div class="f"><label for="spk">Speaker near the LEDs</label><select id="spk"><option value="">Searching …</option></select>
+<p class="mut">Plays a test pattern at the current volume. Meanwhile this device cannot be selected on the iPhone.</p></div>
+<button id="bmeas">Calibrate automatically</button><button id="blisten">Compare sound and light</button><button id="bstop" hidden>Stop</button><button id="bfind">Search again</button>
 <p id="job" role="status"></p>
-<h2><label for="trim">Feinabgleich: <span id="tv">0</span> ms</label></h2>
+<h2><label for="trim">Fine adjustment: <span id="tv">0</span> ms</label></h2>
 <input id="trim" type="range" min="-300" max="300" step="5" value="0">
-<p class="mut">Licht zu spät: nach links. Licht zu früh: nach rechts.</p>
-<details><summary>Weitere Möglichkeiten</summary>
-<p class="mut">Mit laufender Musik messen: am iPhone Lautsprecher und dieses Gerät auswählen, dann starten.</p>
-<button id="bcal">Mit Musik einmessen</button><button id="breset">Messung verwerfen</button></details>
+<p class="mut">Light too late: move left. Light too early: move right.</p>
+<details><summary>More options</summary>
+<p class="mut">Measure with music instead: select the speaker and this device on the iPhone, start playing, then press the button.</p>
+<button id="bcal">Calibrate with music</button><button id="breset">Discard measurement</button></details>
 <h2>Test</h2>
-<p class="mut">Schickt 20 Sekunden lang künstliche Beats an WLED, ohne Ton und ohne AirPlay.</p>
-<button id="btest">Testsignal starten</button>
+<p class="mut">Sends artificial beats to WLED for 20 seconds, without sound and without AirPlay.</p>
+<button id="btest">Start test signal</button>
 <p id="msg" class="err" role="status"></p>
-<h2>Einstellungen</h2>
+<h2>Settings</h2>
 <form id="set"><fieldset disabled>
-<div class="f"><label for="sname">Name im AirPlay-Menü</label><input id="sname" type="text" maxlength="50" required autocomplete="off">
-<p class="mut">Beim Umbenennen startet der AirPlay-Empfang kurz neu, laufende Musik bricht dort ab.</p></div>
-<div class="f"><label for="shosts">WLED-Adressen</label><textarea id="shosts" rows="2" spellcheck="false" placeholder="z. B. 192.168.1.50"></textarea>
-<p class="mut">IP oder Hostname, eine Adresse pro Zeile.</p></div>
-<div class="f"><label for="ssens">Empfindlichkeit</label><input id="ssens" type="number" min="0.1" max="5" step="0.1" required>
-<p class="mut">0,1 bis 5. Höher bedeutet stärkere Effekte.</p></div>
-<div class="f"><label><input id="smic" type="checkbox">Zwischen Mikrofon und AirPlay umschalten</label>
-<p class="mut">Wenn aus, in WLED selbst den Sync-Modus „Receive“ einstellen.</p></div>
-<div class="f"><label for="sidle">Zurück zum Mikrofon nach Stille (Sekunden)</label><input id="sidle" type="number" min="2" max="3600" step="1" required></div>
-<div class="f"><label><input id="scal" type="checkbox">Beim ersten Abspielen automatisch einmessen</label></div>
-<div class="f"><label><input id="sfix" type="checkbox">Festen Offset statt der Messung benutzen</label>
-<input id="soff" type="number" min="-900" max="2000" step="any" aria-label="Fester Offset in Millisekunden" hidden></div>
-<button>Speichern</button></fieldset>
+<div class="f"><label for="sname">Name in the AirPlay menu</label><input id="sname" type="text" maxlength="50" required autocomplete="off">
+<p class="mut">Renaming restarts the AirPlay receiver briefly and interrupts music playing on it.</p></div>
+<div class="f"><label for="shosts">WLED addresses</label><textarea id="shosts" rows="2" spellcheck="false" placeholder="e.g. 192.168.1.50"></textarea>
+<p class="mut">IP or hostname, one address per line.</p></div>
+<div class="f"><label for="ssens">Sensitivity</label><input id="ssens" type="number" min="0.1" max="5" step="0.1" required>
+<p class="mut">0.1 to 5. Higher means stronger effects.</p></div>
+<div class="f"><label><input id="smic" type="checkbox">Switch between microphone and AirPlay</label>
+<p class="mut">If off, set the sync mode “Receive” in WLED yourself.</p></div>
+<div class="f"><label for="sidle">Back to the microphone after silence (seconds)</label><input id="sidle" type="number" min="2" max="3600" step="1" required></div>
+<div class="f"><label><input id="sfix" type="checkbox">Use a fixed offset instead of the measurement</label>
+<input id="soff" type="number" min="-900" max="2000" step="any" aria-label="Fixed offset in milliseconds" hidden></div>
+<button>Save</button></fieldset>
 <p id="smsg" role="status"></p></form>
 <script>
+// Das HTML ist Englisch; hier stehen die deutschen Texte dazu.
+const DE={
+  'Connecting …': 'Verbinde …',
+  'Synchronisation': 'Synchronität',
+  'Speaker near the LEDs': 'Lautsprecher in der Nähe der LEDs',
+  'Searching …': 'Suche …',
+  'Plays a test pattern at the current volume. Meanwhile this device cannot be selected on the iPhone.': 'Spielt ein Testmuster in der aktuellen Lautstärke. So lange ist dieses Gerät am iPhone nicht auswählbar.',
+  'Calibrate automatically': 'Automatisch einmessen',
+  'Compare sound and light': 'Ton und Licht vergleichen',
+  'Stop': 'Stopp',
+  'Search again': 'Neu suchen',
+  'Fine adjustment:': 'Feinabgleich:',
+  'Light too late: move left. Light too early: move right.': 'Licht zu spät: nach links. Licht zu früh: nach rechts.',
+  'More options': 'Weitere Möglichkeiten',
+  'Measure with music instead: select the speaker and this device on the iPhone, start playing, then press the button.': 'Mit laufender Musik messen: am iPhone Lautsprecher und dieses Gerät auswählen, dann starten.',
+  'Calibrate with music': 'Mit Musik einmessen',
+  'Discard measurement': 'Messung verwerfen',
+  'Sends artificial beats to WLED for 20 seconds, without sound and without AirPlay.': 'Schickt 20 Sekunden lang künstliche Beats an WLED, ohne Ton und ohne AirPlay.',
+  'Start test signal': 'Testsignal starten',
+  'Settings': 'Einstellungen',
+  'Name in the AirPlay menu': 'Name im AirPlay-Menü',
+  'Renaming restarts the AirPlay receiver briefly and interrupts music playing on it.': 'Beim Umbenennen startet der AirPlay-Empfang kurz neu, laufende Musik bricht dort ab.',
+  'WLED addresses': 'WLED-Adressen',
+  'e.g. 192.168.1.50': 'z. B. 192.168.1.50',
+  'IP or hostname, one address per line.': 'IP oder Hostname, eine Adresse pro Zeile.',
+  'Sensitivity': 'Empfindlichkeit',
+  '0.1 to 5. Higher means stronger effects.': '0,1 bis 5. Höher bedeutet stärkere Effekte.',
+  'Switch between microphone and AirPlay': 'Zwischen Mikrofon und AirPlay umschalten',
+  'If off, set the sync mode “Receive” in WLED yourself.': 'Wenn aus, in WLED selbst den Sync-Modus „Receive“ einstellen.',
+  'Back to the microphone after silence (seconds)': 'Zurück zum Mikrofon nach Stille (Sekunden)',
+  'Use a fixed offset instead of the measurement': 'Festen Offset statt der Messung benutzen',
+  'Fixed offset in milliseconds': 'Fester Offset in Millisekunden',
+  'Save': 'Speichern',
+  'Calibrate first': 'Zuerst einmessen',
+  'Until then, the delay between sound and light is only an estimate. Choose a speaker near the LEDs and let it play the test sound. It takes about 30 seconds.': 'Bis dahin ist der Versatz zwischen Ton und Licht nur geschätzt. Wähle einen Lautsprecher in der Nähe der LEDs und lass ihn den Testton abspielen. Das dauert etwa 30 Sekunden.',
+  'Choose speaker': 'Lautsprecher wählen',
+  'Service not reachable': 'Dienst nicht erreichbar',
+  'Please choose': 'Bitte wählen',
+  'No speakers found': 'Keine Lautsprecher gefunden',
+  'Search failed': 'Suche fehlgeschlagen',
+  'Saved': 'Gespeichert',
+  'No WLED configured yet, please add it in the settings below': 'Noch kein WLED eingetragen, bitte unten bei den Einstellungen nachholen',
+  'Speaker test is running': 'Lautsprechertest läuft',
+  'Test signal is running': 'Testsignal läuft',
+  'AirPlay is playing': 'AirPlay spielt',
+  'Ready, WLED uses the microphone': 'Bereit, WLED nutzt das Mikrofon',
+  'Ready': 'Bereit',
+  'Fixed offset from the settings': 'Fester Offset aus den Einstellungen',
+  'Not calibrated yet, the offset is an estimate': 'Noch nicht eingemessen, Offset ist geschätzt',
+  'switching off': 'Umschaltung aus',
+  'Offset {0} ms, network round trip {1} ms, {2} packets': 'Offset {0} ms, Netzlaufzeit {1} ms, {2} Pakete',
+  'Calibrated on {0} with {2}: sound arrives {1} ms after its nominal time': 'Eingemessen am {0} mit {2}: Ton kommt {1} ms nach Sollzeit an',
+  'Calibrated on {0}: sound arrives {1} ms after its nominal time': 'Eingemessen am {0}: Ton kommt {1} ms nach Sollzeit an',
+  'Last measurement with music: {0}': 'Letzte Messung mit Musik: {0}',
+};
+let lang='';try{lang=localStorage.lang||''}catch{}
+if(lang!=='de'&&lang!=='en')lang=(navigator.language||'').toLowerCase().startsWith('de')?'de':'en';
+const t=(k,...a)=>(lang==='de'&&DE[k]||k).replace(/\{(\d)\}/g,(_,i)=>a[i]);
+const tx=o=>!o?'':typeof o==='string'?o:o[lang]; // zweisprachige Meldung vom Dienst
+if(lang==='de'){
+  document.documentElement.lang='de';
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while(w.nextNode()){const n=w.currentNode,k=n.data.trim();if(DE[k])n.data=n.data.replace(k,DE[k])}
+  for(const a of['placeholder','aria-label'])for(const e of document.querySelectorAll('['+a+']'))e.setAttribute(a,t(e.getAttribute(a)));
+}
 const $=i=>document.getElementById(i),bars=$('bars');
 for(let i=0;i<16;i++)bars.append(document.createElement('i'));
+$('lang').textContent=lang==='de'?'English':'Deutsch';$('lang').lang=lang==='de'?'en':'de';
+$('lang').onclick=()=>{try{localStorage.lang=lang==='de'?'en':'de'}catch{}location.reload()};
+$('bhint').onclick=()=>{$('sync').scrollIntoView({behavior:'smooth'});$('spk').focus({preventScroll:true})};
 let drag=false;
 let hold=0;
 async function post(u,m=$('msg')){const err=t=>{m.textContent=t;m.className='err';hold=Date.now()+6000};m.textContent='';hold=0;
-  try{const r=await fetch(u,{method:'POST'});if(!r.ok)err((await r.json()).error)}catch{err('Dienst nicht erreichbar')}}
+  try{const r=await fetch(u,{method:'POST'});if(!r.ok)err(tx((await r.json()).error))}catch{err(t('Service not reachable'))}}
 $('bcal').onclick=()=>post('api/calibrate');$('breset').onclick=()=>post('api/calibration/reset');$('btest').onclick=()=>post('api/test');
 const spk=$('spk');let last='';try{last=localStorage.spk||''}catch{}
 async function find(){$('bfind').disabled=true;const cur=spk.value||last;
-  try{const r=await fetch('api/speakers'),l=await r.json();if(!r.ok)throw Error(l.error);
-    spk.replaceChildren(new Option(l.length?'Bitte wählen':'Keine Lautsprecher gefunden',''),...l.map(s=>new Option(s.name,s.id)));
+  try{const r=await fetch('api/speakers'),l=await r.json();if(!r.ok)throw Error(tx(l.error));
+    spk.replaceChildren(new Option(l.length?t('Please choose'):t('No speakers found'),''),...l.map(s=>new Option(s.name,s.id)));
     if(l.some(s=>s.id===cur))spk.value=cur}
-  catch(e){spk.replaceChildren(new Option(e.message||'Suche fehlgeschlagen',''))}
+  catch(e){spk.replaceChildren(new Option(e.message||t('Search failed'),''))}
   $('bfind').disabled=false}
 spk.onchange=()=>{try{localStorage.spk=spk.value}catch{}};
 const job=k=>post('api/speaker/'+k+'?id='+encodeURIComponent(spk.value),$('job'));
@@ -78,36 +150,37 @@ $('trim').oninput=e=>{drag=true;$('tv').textContent=e.target.value};
 $('trim').onchange=async e=>{await post('api/trim?ms='+e.target.value);drag=false};
 const fs=document.querySelector('#set fieldset');
 function fill(s){$('sname').value=s.name;$('shosts').value=s.hosts.join('\n');$('ssens').value=s.sensitivity;$('smic').checked=s.mic_switch;
-  $('sidle').value=s.idle_seconds;$('scal').checked=s.auto_calibrate;$('sfix').checked=s.offset_ms!=null;$('soff').value=s.offset_ms??0;fixed()}
+  $('sidle').value=s.idle_seconds;$('sfix').checked=s.offset_ms!=null;$('soff').value=s.offset_ms??0;fixed()}
 function fixed(){$('soff').hidden=!$('sfix').checked;$('soff').disabled=!$('sfix').checked}
 $('sfix').onchange=fixed;$('set').oninput=()=>$('smsg').textContent='';
 async function load(){try{const r=await fetch('api/settings');if(!r.ok)throw 0;fill(await r.json());fs.disabled=false}catch{setTimeout(load,2000)}}
 $('set').onsubmit=async e=>{e.preventDefault();const m=$('smsg');m.className='err';m.textContent='';
   const body=JSON.stringify({name:$('sname').value,hosts:$('shosts').value.split(/[\s,;]+/),sensitivity:+$('ssens').value,mic_switch:$('smic').checked,
-    idle_seconds:+$('sidle').value,auto_calibrate:$('scal').checked,offset_ms:$('sfix').checked?+$('soff').value:null});
+    idle_seconds:+$('sidle').value,offset_ms:$('sfix').checked?+$('soff').value:null});
   fs.disabled=true;
   try{const r=await fetch('api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body}),j=await r.json();
-    if(r.ok){fill(j);m.className='';m.textContent='Gespeichert'}else m.textContent=j.error}
-  catch{m.textContent='Dienst nicht erreichbar'}
+    if(r.ok){fill(j);m.className='';m.textContent=t('Saved')}else m.textContent=tx(j.error)}
+  catch{m.textContent=t('Service not reachable')}
   fs.disabled=false};
 load();
 async function tick(){
   try{
     const s=await(await fetch('api/status')).json();
     $('name').textContent=s.name+' (AirPlay → WLED)';
-    $('state').textContent=s.job?'Lautsprechertest läuft':s.test?'Testsignal läuft':!s.hosts.length?'Noch kein WLED eingetragen, bitte unten bei den Einstellungen nachholen':s.active?'AirPlay spielt':s.mic_switch?'Bereit, WLED nutzt das Mikrofon':'Bereit';
+    $('state').textContent=s.job?t('Speaker test is running'):s.test?t('Test signal is running'):!s.hosts.length?t('No WLED configured yet, please add it in the settings below'):s.active?t('AirPlay is playing'):s.mic_switch?t('Ready, WLED uses the microphone'):t('Ready');
     s.levels.forEach((v,i)=>bars.children[i].style.transform=`scaleY(${v/255})`);
     $('hosts').replaceChildren(...s.hosts.map(h=>{const d=document.createElement('div');d.className='host';
-      const a=document.createElement('div');a.textContent=s.mic_switch?`${h.host}: ${h.mode}`:`${h.host}: Umschaltung aus`;
-      const m=document.createElement('div');m.className=h.error?'err':'mut';
-      m.textContent=h.error||`Offset ${Math.round(h.offset_ms)} ms, Netzlaufzeit ${h.rtt_ms.toFixed(1)} ms, ${h.packets} Pakete`;d.append(a,m);return d}));
-    $('cal').textContent=s.fixed_offset?'Fester Offset aus den Einstellungen':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}${s.calibrated_with?' mit '+s.calibrated_with:''}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
-    $('calmsg').textContent=s.calibration?'Letzte Messung '+s.calibration:'';
+      const a=document.createElement('div');a.textContent=h.host+': '+(s.mic_switch?tx(h.mode):t('switching off'));
+      const m=document.createElement('div');m.className=tx(h.error)?'err':'mut';
+      m.textContent=tx(h.error)||t('Offset {0} ms, network round trip {1} ms, {2} packets',Math.round(h.offset_ms),h.rtt_ms.toFixed(1),h.packets);d.append(a,m);return d}));
+    $('cal').textContent=s.fixed_offset?t('Fixed offset from the settings'):s.acoustic_ms!=null?(s.calibrated_with?t('Calibrated on {0} with {2}: sound arrives {1} ms after its nominal time',s.calibrated_at,Math.round(s.acoustic_ms),s.calibrated_with):t('Calibrated on {0}: sound arrives {1} ms after its nominal time',s.calibrated_at,Math.round(s.acoustic_ms))):t('Not calibrated yet, the offset is an estimate');
+    $('calmsg').textContent=tx(s.calibration)?t('Last measurement with music: {0}',tx(s.calibration)):'';
     $('bcal').disabled=s.calibrating||s.fixed_offset||!!s.job;$('btest').disabled=!!s.job||s.test;
     $('bmeas').disabled=$('blisten').disabled=!!s.job||!spk.value;$('bstop').hidden=!s.job;spk.disabled=!!s.job;
-    if(Date.now()>hold){$('job').textContent=s.job_err||s.job_msg;$('job').className=s.job_err?'err':''}
+    if(Date.now()>hold){$('job').textContent=tx(s.job_err)||tx(s.job_msg);$('job').className=tx(s.job_err)?'err':''}
+    $('hint').hidden=!s.hosts.length||s.acoustic_ms!=null||s.fixed_offset||s.trim_ms!==0||!!s.job;
     if(!drag){$('trim').value=s.trim_ms;$('tv').textContent=s.trim_ms}
-  }catch{$('state').textContent='Dienst nicht erreichbar'}
+  }catch{$('state').textContent=t('Service not reachable')}
   setTimeout(tick,document.hidden?2000:120);
 }
 tick();

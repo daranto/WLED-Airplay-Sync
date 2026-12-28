@@ -40,7 +40,7 @@ type host struct {
 	port   int
 	hasMic bool
 	rttMs  float64
-	err    string
+	err    Text
 	sent   uint64
 	gone   bool // aus den Einstellungen entfernt
 	cancel context.CancelFunc
@@ -58,16 +58,13 @@ type Bridge struct {
 	lastAud   int64 // Abspielzeit des letzten hörbaren Bildes
 	hosts     []*host
 	calHost   *host
-	calMsg    string
+	calMsg    Text
 	calReq    bool
-	calTries  int
-	nextCal   int64
-	activeAt  int64
 	active    bool
 	testUntil int64
 	job       string // "", "measure" oder "listen"
-	jobMsg    string
-	jobErr    string
+	jobMsg    Text
+	jobErr    Text
 	jobCancel context.CancelFunc
 	wake      chan struct{}
 }
@@ -76,7 +73,7 @@ func newBridge(ctx context.Context, cfg Config) *Bridge {
 	b := &Bridge{cfg: cfg, ctx: ctx, an: newAnalyzer(cfg.Sensitivity), wake: make(chan struct{}, 1), lastAud: math.MinInt64 / 2}
 	if d, err := os.ReadFile(cfg.StateFile); err == nil {
 		if err := json.Unmarshal(d, &b.st); err != nil {
-			log.Printf("Statusdatei unlesbar, beginne neu: %v", err)
+			log.Printf("state file unreadable, starting fresh: %v", err)
 		}
 	}
 	if b.st.Original == nil {
@@ -113,7 +110,7 @@ func (b *Bridge) syncHosts() {
 func (b *Bridge) save() {
 	d, _ := json.MarshalIndent(b.st, "", "  ")
 	if err := writeFile(b.cfg.StateFile, d); err != nil {
-		log.Printf("Status nicht gespeichert: %v", err)
+		log.Printf("state not saved: %v", err)
 	}
 }
 
@@ -171,7 +168,7 @@ func (b *Bridge) readPipe(ctx context.Context) {
 	for ctx.Err() == nil {
 		f, err := os.Open(b.cfg.Pipe) // blockiert, bis Shairport-Sync schreibt
 		if err != nil {
-			log.Printf("Pipe: %v", err)
+			log.Printf("pipe: %v", err)
 			time.Sleep(2 * time.Second)
 			continue
 		}
@@ -183,7 +180,7 @@ func (b *Bridge) readPipe(ctx context.Context) {
 			}
 			if err != nil {
 				if err != io.EOF {
-					log.Printf("Pipe: %v", err)
+					log.Printf("pipe: %v", err)
 				}
 				break
 			}
@@ -310,10 +307,10 @@ func (b *Bridge) desired(h *host) int {
 func (b *Bridge) apply(ctx context.Context, h *host) {
 	fail := func(err error) {
 		b.mu.Lock()
-		if h.err != err.Error() {
+		if h.err != asText(err) {
 			log.Printf("[%s] %v", h.addr, err)
 		}
-		h.err = err.Error()
+		h.err = asText(err)
 		h.mode = -1
 		b.mu.Unlock()
 	}
@@ -331,7 +328,7 @@ func (b *Bridge) apply(ctx context.Context, h *host) {
 	want := b.desired(h)
 	b.mu.Unlock()
 	if !d.Enabled {
-		fail(errors.New("AudioReactive ist in WLED deaktiviert (Config → Usermods)"))
+		fail(msg("AudioReactive is disabled in WLED (Config → Usermods)", "AudioReactive ist in WLED deaktiviert (Config → Usermods)"))
 		return
 	}
 	if d.Mode != want {
@@ -342,20 +339,20 @@ func (b *Bridge) apply(ctx context.Context, h *host) {
 		log.Printf("[%s] %s", h.addr, modeName(want))
 	}
 	b.mu.Lock()
-	h.mode, h.err = want, ""
+	h.mode, h.err = want, Text{}
 	b.mu.Unlock()
 }
 
-func modeName(m int) string {
+func modeName(m int) Text {
 	switch m {
 	case modeMic:
-		return "Mikrofon"
+		return Text{"Microphone", "Mikrofon"}
 	case modeSend:
-		return "Mikrofon (sendet)"
+		return Text{"Microphone (sending)", "Mikrofon (sendet)"}
 	case modeReceive:
-		return "AirPlay"
+		return Text{"AirPlay", "AirPlay"}
 	}
-	return "unbekannt"
+	return Text{"unknown", "unbekannt"}
 }
 
 func (b *Bridge) controlHost(ctx context.Context, h *host) {
@@ -416,25 +413,22 @@ func (b *Bridge) control(ctx context.Context) {
 		if act != b.active {
 			b.active = act
 			if act {
-				b.activeAt, b.calTries, b.nextCal = t, 0, t+ms(8000)
+				b.calReq = false
 			}
-			log.Printf("AirPlay-Wiedergabe: %v", act)
+			log.Printf("AirPlay playback: %v", act)
 		}
-		auto := b.cfg.AutoCal && b.cfg.FixedOffset == nil && b.st.AcousticMs == nil && b.calTries < 3 && t > b.nextCal && t > b.testUntil
-		if b.active && b.cfg.MicSwitch && b.calHost == nil && (b.calReq || auto) {
+		if b.active && b.cfg.MicSwitch && b.calHost == nil && b.calReq {
 			b.calReq = false
-			b.calTries++
 			for _, h := range b.hosts {
 				if h.hasMic && h.mode == modeReceive {
 					b.calHost = h
-					b.calMsg = "läuft …"
+					b.calMsg = Text{"running …", "läuft …"}
 					go b.calibrate(ctx, h)
 					break
 				}
 			}
 			if b.calHost == nil {
-				b.calMsg = "nicht möglich: kein erreichbares WLED mit Mikrofon"
-				b.nextCal = t + ms(30000)
+				b.calMsg = Text{"not possible: no reachable WLED with a microphone", "nicht möglich: kein erreichbares WLED mit Mikrofon"}
 			}
 		}
 		b.mu.Unlock()
@@ -446,17 +440,17 @@ func (b *Bridge) calibrate(ctx context.Context, h *host) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.calHost = nil
-	b.nextCal = now() + ms(60000)
 	if err != nil {
-		b.calMsg = "fehlgeschlagen: " + err.Error()
+		e := asText(err)
+		b.calMsg = Text{"failed: " + e.EN, "fehlgeschlagen: " + e.DE}
 	} else {
 		b.st.AcousticMs = &acoustic
 		b.st.CalSpeaker = ""
 		b.st.CalAt = time.Now().Format("2006-01-02 15:04")
-		b.calMsg = "erfolgreich"
+		b.calMsg = Text{"successful", "erfolgreich"}
 		b.save()
 	}
-	log.Printf("Kalibrierung %s (Schallverzögerung %.0f ms)", b.calMsg, acoustic)
+	log.Printf("calibration with music %s (acoustic delay %.0f ms)", b.calMsg, acoustic)
 }
 
 func (b *Bridge) runCalibration(ctx context.Context, h *host) (float64, error) {
@@ -480,7 +474,7 @@ func (b *Bridge) runCalibration(ctx context.Context, h *host) (float64, error) {
 			rtt, act := h.rttMs, b.active
 			b.mu.Unlock()
 			if !act {
-				return 0, errors.New("Wiedergabe wurde unterbrochen")
+				return 0, msg("playback was interrupted", "Wiedergabe wurde unterbrochen")
 			}
 			lag, err := evalCalibration(ref, mic, from, to)
 			if err != nil {
@@ -489,7 +483,7 @@ func (b *Bridge) runCalibration(ctx context.Context, h *host) (float64, error) {
 			return lag - micProcessingMs - rtt/2, nil
 		}
 		if i > 100 {
-			return 0, errors.New("WLED wechselt nicht in den Sendemodus")
+			return 0, errSendMode
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

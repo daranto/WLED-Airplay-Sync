@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"math"
 	"net"
@@ -79,7 +77,7 @@ func getJSON(ctx context.Context, url string) (obj, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("WLED antwortet mit %s", res.Status)
+		return nil, msg("WLED replies with %s", "WLED antwortet mit %s", res.Status)
 	}
 	d := json.NewDecoder(io.LimitReader(res.Body, 1<<20))
 	d.UseNumber()
@@ -102,7 +100,7 @@ func readDevice(ctx context.Context, host string) (*deviceInfo, error) {
 	}
 	ar := sub(cfg, "um", "AudioReactive")
 	if ar == nil {
-		return nil, errors.New("AudioReactive fehlt in dieser WLED-Firmware")
+		return nil, msg("This WLED firmware lacks AudioReactive", "AudioReactive fehlt in dieser WLED-Firmware")
 	}
 	d := &deviceInfo{cfg: cfg, Mode: num(sub(ar, "sync"), "mode", 0), Port: num(sub(ar, "sync"), "port", 11988)}
 	d.Enabled, _ = ar["enabled"].(bool)
@@ -155,17 +153,17 @@ func setMode(ctx context.Context, host string, d *deviceInfo, mode int) error {
 	}
 	res.Body.Close()
 	if res.StatusCode == 401 {
-		return errors.New("WLED ist mit einer Einstellungs-PIN gesperrt")
+		return msg("WLED is locked with a settings PIN", "WLED ist mit einer Einstellungs-PIN gesperrt")
 	}
 	if res.StatusCode != 200 {
-		return fmt.Errorf("Moduswechsel abgelehnt: %s", res.Status)
+		return msg("Mode change rejected: %s", "Moduswechsel abgelehnt: %s", res.Status)
 	}
 	chk, err := readDevice(ctx, host)
 	if err != nil {
 		return err
 	}
 	if chk.Mode != mode {
-		return fmt.Errorf("Moduswechsel nicht übernommen (ist %d, soll %d)", chk.Mode, mode)
+		return msg("Mode change not applied (is %d, should be %d)", "Moduswechsel nicht übernommen (ist %d, soll %d)", chk.Mode, mode)
 	}
 	return nil
 }

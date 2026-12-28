@@ -87,6 +87,12 @@ func TestSettingsAPI(t *testing.T) {
 		t.Fatalf("gespeichert: %+v", got)
 	}
 
+	// Ältere Dateien enthalten noch auto_calibrate und müssen lesbar bleiben.
+	old := filepath.Join(dir, "old.json")
+	os.WriteFile(old, []byte(`{"name":"Alt","auto_calibrate":true,"mic_switch":true,"idle_seconds":20,"sensitivity":1}`), 0o644)
+	if s := loadSettings(old, def); s.Name != "Alt" || s.IdleSeconds != 20 {
+		t.Fatalf("alte Datei: %+v", s)
+	}
 	post(`{"mic_switch":false,"offset_ms":null}`, 200)
 	waitMode(t, "Umschaltung aus", m2, modeMic)
 	if b.cfg.FixedOffset != nil {

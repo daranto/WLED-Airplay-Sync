@@ -1,6 +1,6 @@
-# Alternative zum Unraid-Template, für Linux-Hosts mit Host-Netzwerk.
-# UDP 319/320 müssen frei sein. Läuft auf dem Host schon Avahi, ENABLE_AVAHI=0 setzen
-# und die beiden auskommentierten Volumes aktivieren.
+# Alternative to the Unraid template, for Linux hosts using host networking.
+# UDP 319/320 must be free. If the host already runs Avahi, set ENABLE_AVAHI=0
+# and enable the two commented volumes.
 services:
   airplay-wled:
     image: ghcr.io/daranto/wled-airplay-sync:latest
@@ -8,7 +8,7 @@ services:
     cap_add: [SYS_NICE]
     restart: unless-stopped
     environment:
-      WEB_PORT: 8080   # alles Weitere auf http://<Host-IP>:8080 einstellen
+      WEB_PORT: 8080   # configure everything else at http://<host-ip>:8080
       # ENABLE_AVAHI: 0
     volumes:
       - ./data:/data

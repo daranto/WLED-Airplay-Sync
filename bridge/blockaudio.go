@@ -53,7 +53,7 @@ func headerAt(b []byte) (int, bool) {
 	return hl, crc32.ChecksumIEEE(h) == want
 }
 
-var errTruncated = errors.New("abgeschnittener Record")
+var errTruncated = errors.New("truncated record")
 
 // next liefert den nächsten Record. errTruncated heißt: Teil-Record verworfen,
 // wie Flush+Stop behandeln und weiterlesen.

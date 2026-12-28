@@ -8,9 +8,9 @@
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Overview>AirPlay-2-Empfänger, der Musik live analysiert und synchron als WLED Audio Sync sendet. Schaltet WLED bei Wiedergabe auf AirPlay und danach zurück aufs Mikrofon. Alle Einstellungen auf der Weboberfläche.</Overview>
+  <Overview>AirPlay 2 receiver that analyses music live and drives WLED effects in sync with your speakers. Switches WLED to AirPlay during playback and back to its microphone afterwards. All settings are in the web interface (English and German).</Overview>
   <Category>MediaApp:Music HomeAutomation:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <ExtraParams>--cap-add=SYS_NICE</ExtraParams>
-  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/airplay-wled" Mode="rw" Description="Einstellungen, Kalibrierung und Geräte-ID" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/airplay-wled</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/airplay-wled" Mode="rw" Description="Settings, calibration and device ID" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/airplay-wled</Config>
 </Container>

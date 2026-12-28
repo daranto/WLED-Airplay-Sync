@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"log"
 	"net"
 	"os"
@@ -23,7 +21,6 @@ type Settings struct {
 	Name        string   `json:"name"`
 	Hosts       []string `json:"hosts"`
 	MicSwitch   bool     `json:"mic_switch"`
-	AutoCal     bool     `json:"auto_calibrate"`
 	FixedOffset *float64 `json:"offset_ms"` // null = automatisch
 	IdleSeconds float64  `json:"idle_seconds"`
 	Sensitivity float64  `json:"sensitivity"`
@@ -52,17 +49,17 @@ func cleanHosts(in []string) ([]string, error) {
 			continue
 		}
 		if len(h) > 253 || !hostRe.MatchString(h) {
-			return nil, fmt.Errorf("„%s“ ist keine gültige WLED-Adresse", h)
+			return nil, msg("“%s” is not a valid WLED address", "„%s“ ist keine gültige WLED-Adresse", h)
 		}
 		if _, p, err := net.SplitHostPort(h); err == nil {
 			if n, _ := strconv.Atoi(p); n < 1 || n > 65535 {
-				return nil, fmt.Errorf("„%s“ hat einen ungültigen Port", h)
+				return nil, msg("“%s” has an invalid port", "„%s“ hat einen ungültigen Port", h)
 			}
 		}
 		out = append(out, h)
 	}
 	if len(out) > 16 {
-		return nil, errors.New("höchstens 16 WLED-Adressen sind möglich")
+		return nil, msg("At most 16 WLED addresses are possible", "Höchstens 16 WLED-Adressen sind möglich")
 	}
 	return out, nil
 }
@@ -72,24 +69,24 @@ func (s *Settings) normalize() error {
 	s.Name = strings.TrimSpace(s.Name)
 	switch {
 	case s.Name == "" || !utf8.ValidString(s.Name):
-		return errors.New("Der AirPlay-Name fehlt")
+		return msg("The AirPlay name is missing", "Der AirPlay-Name fehlt")
 	case len(s.Name) > maxName:
-		return fmt.Errorf("Der AirPlay-Name ist zu lang (höchstens %d Zeichen, Umlaute zählen doppelt)", maxName)
+		return msg("The AirPlay name is too long (at most %d characters, special characters count more)", "Der AirPlay-Name ist zu lang (höchstens %d Zeichen, Umlaute zählen doppelt)", maxName)
 	case strings.ContainsFunc(s.Name, badNameRune):
-		return errors.New("Der AirPlay-Name darf keines dieser Zeichen enthalten: \" \\ $ % `")
+		return Text{"The AirPlay name must not contain any of these characters: \" \\ $ % `", "Der AirPlay-Name darf keines dieser Zeichen enthalten: \" \\ $ % `"}
 	}
 	var err error
 	if s.Hosts, err = cleanHosts(s.Hosts); err != nil {
 		return err
 	}
 	if o := s.FixedOffset; o != nil && !(*o >= -900 && *o <= 2000) {
-		return errors.New("Der feste Offset muss zwischen -900 und 2000 ms liegen")
+		return msg("The fixed offset must be between -900 and 2000 ms", "Der feste Offset muss zwischen -900 und 2000 ms liegen")
 	}
 	if !(s.IdleSeconds >= 2 && s.IdleSeconds <= 3600) {
-		return errors.New("Die Wartezeit muss zwischen 2 und 3600 Sekunden liegen")
+		return msg("The waiting time must be between 2 and 3600 seconds", "Die Wartezeit muss zwischen 2 und 3600 Sekunden liegen")
 	}
 	if !(s.Sensitivity >= 0.1 && s.Sensitivity <= 5) {
-		return errors.New("Die Empfindlichkeit muss zwischen 0,1 und 5 liegen")
+		return msg("The sensitivity must be between 0.1 and 5", "Die Empfindlichkeit muss zwischen 0,1 und 5 liegen")
 	}
 	return nil
 }
@@ -99,7 +96,7 @@ func loadSettings(file string, def Settings) Settings {
 	d, err := os.ReadFile(file)
 	if err != nil {
 		if !os.IsNotExist(err) {
-			log.Printf("Einstellungen unlesbar, nutze Startwerte: %v", err)
+			log.Printf("settings unreadable, using defaults: %v", err)
 		}
 		return def
 	}
@@ -108,7 +105,7 @@ func loadSettings(file string, def Settings) Settings {
 		err = s.normalize()
 	}
 	if err != nil {
-		log.Printf("Einstellungen ungültig, nutze Startwerte: %v", err)
+		log.Printf("settings invalid, using defaults: %v", err)
 		return def
 	}
 	return s
@@ -139,7 +136,7 @@ func (b *Bridge) update(s Settings) error {
 	defer b.setMu.Unlock()
 	d, _ := json.MarshalIndent(s, "", "  ")
 	if err := writeFile(b.cfg.SettingsFile, d); err != nil {
-		return fmt.Errorf("nicht gespeichert: %w", err)
+		return msg("Not saved: %v", "Nicht gespeichert: %v", err)
 	}
 	b.mu.Lock()
 	renamed := s.Name != b.cfg.Name
@@ -147,7 +144,7 @@ func (b *Bridge) update(s Settings) error {
 	b.an.sens = s.Sensitivity
 	b.syncHosts()
 	b.mu.Unlock()
-	log.Print("Einstellungen geändert")
+	log.Print("settings changed")
 	if renamed {
 		return b.publishName(s.Name)
 	}

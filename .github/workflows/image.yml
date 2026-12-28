@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['**.md', 'unraid/**']
+    paths-ignore: ['**.md', 'docs/**', 'unraid/**', 'LICENSE']
   pull_request:
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
         with:
           go-version: '1.26'
           cache: false
-      - name: Go-Tests
+      - name: Go tests
         working-directory: bridge
         run: |
           test -z "$(gofmt -l .)"
@@ -41,7 +41,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha
-      - name: Bauen
+      - name: Build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -50,33 +50,33 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Starttest
+      - name: Smoke test
         run: |
-          docker run -d --name starttest --cap-add=SYS_NICE -p 127.0.0.1:8080:8080 airplay-wled:test
+          docker run -d --name smoke --cap-add=SYS_NICE -p 127.0.0.1:8080:8080 airplay-wled:test
           sleep 10
-          docker logs starttest
+          docker logs smoke
           curl -fsS --retry 5 --retry-all-errors http://127.0.0.1:8080/api/status
-          curl -fsS http://127.0.0.1:8080/api/settings -d '{"name":"Umbenannt"}'
+          curl -fsS http://127.0.0.1:8080/api/settings -d '{"name":"Renamed"}'
           sleep 5
-          docker logs starttest
-          docker exec starttest avahi-browse -apt | grep Umbenannt
-          docker exec starttest pidof nqptp
-          docker exec starttest pidof shairport-sync
-          docker exec starttest shairport-sync -V | tee version.txt
-          docker exec starttest /opt/cliairplay/cliairplay --check
+          docker logs smoke
+          docker exec smoke avahi-browse -apt | grep Renamed
+          docker exec smoke pidof nqptp
+          docker exec smoke pidof shairport-sync
+          docker exec smoke shairport-sync -V | tee version.txt
+          docker exec smoke /opt/cliairplay/cliairplay --check
           grep -q AirPlay2 version.txt
           grep -q blockaudio version.txt
-          docker stop starttest
-          test "$(docker inspect -f '{{.State.ExitCode}}' starttest)" = 0
+          docker stop smoke
+          test "$(docker inspect -f '{{.State.ExitCode}}' smoke)" = 0
 
-      - name: Anmelden
+      - name: Log in
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Veröffentlichen
+      - name: Publish
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v7
         with:

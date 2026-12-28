@@ -1,15 +1,109 @@
 # WLED-Airplay-Sync
 
-AirPlay-2-Empfänger im Container: analysiert die Musik live und schickt sie zeitgenau als
-WLED Audio Sync (V2) an WLED. Beim Abspielen schaltet WLED auf AirPlay, danach zurück aufs Mikrofon.
+**English** · [Deutsch](#deutsch)
 
-    iPhone ─┬─ AirPlay 2 ─► Sonos (Ton)
-            └─ AirPlay 2 ─► shairport-sync ─► wled-bridge ─ UDP 11988 ─► WLED
+An AirPlay 2 receiver in a Docker container that makes [WLED](https://kno.wled.ge) react to your music, in sync with
+your speakers. It analyses the audio stream directly instead of listening through a microphone, and sends the result to
+WLED as Audio Sync (V2).
+
+    iPhone ─┬─ AirPlay 2 ─► speakers (sound)
+            └─ AirPlay 2 ─► this container ─ audio analysis ─► WLED (light)
+
+<img src="docs/screenshot.jpg" alt="Web interface" width="480">
+
+- **Back to the microphone by itself:** WLED switches to AirPlay during playback and back to its microphone afterwards.
+- **Measured offset:** the container plays a test pattern on an AirPlay speaker, WLED listens, and the delay is set for you.
+- **Everything in the web interface**, in English and German.
+
+> **Status:** Developed against WLED 16.1.0 and tested with simulated WLED devices and AirPlay 2 between two containers.
+> Feedback from real setups is welcome.
+
+## Requirements
+
+- WLED with AudioReactive **enabled** (Config → Usermods). The container sets the sync mode itself.
+- Container, iPhone, speakers and WLED on the same network/VLAN.
+- An x86-64 Docker host. Automatic calibration also needs a microphone on the WLED controller.
+
+## Installation on Unraid
+
+1. Fetch the template in the Unraid terminal:
+
+       wget -O /boot/config/plugins/dockerMan/templates-user/my-airplay-wled.xml https://raw.githubusercontent.com/daranto/WLED-Airplay-Sync/main/unraid/airplay-wled.xml
+
+2. Docker → Add Container → template `airplay-wled`. Use network `br0` and enter a free static IP.
+3. Open `http://<container-ip>:8080`, enter your WLED address and save.
+
+On other Linux hosts, use [docker-compose.yml](docker-compose.yml).
+
+## Usage
+
+1. **Calibrate once:** choose an AirPlay speaker near the LEDs and press “Calibrate automatically”. The test pattern plays
+   for about 25 seconds at the speaker's current volume and must be clearly audible at the WLED microphone.
+2. **Check:** “Compare sound and light” plays one beat per second while the LEDs flash. Use “Fine adjustment” to shift what is left.
+3. **Play:** select your speakers **and** this device in the AirPlay menu, and choose a WLED effect marked ♪ or ♫.
+
+Calibrate again after changing speakers or moving them. During calibration the device disappears from the AirPlay menu.
+
+## Settings
+
+Changes apply immediately and are stored in `/data/settings.json`. Initial values can be set as environment variables. They
+are used until you save in the web interface for the first time: `AIRPLAY_NAME`, `WLED_HOSTS` (comma-separated),
+`SENSITIVITY`, `MIC_SWITCH`, `IDLE_SECONDS`, `OFFSET_MS` (`auto` or a number).
+Always read from the environment: `WEB_PORT` (default 8080), `ENABLE_AVAHI` and `TZ`.
+
+## Troubleshooting
+
+- **Device or speakers missing:** different VLAN, or mDNS is blocked.
+- **Playback does not start, or the speaker's clock does not synchronise:** check UDP 319/320. Only one AirPlay 2 receiver per IP address.
+- **Too little microphone data:** multicast `239.0.0.1` does not arrive. Check IGMP snooping and the querier.
+- **Apple TV or Mac as calibration speaker:** they may require pairing, which is not supported.
+- **WLED with a settings PIN:** switching is rejected.
+
+## How it works
+
+- The mode is changed through `/json/cfg` with `"sv": false`, so nothing is written to flash. After a WLED restart the
+  microphone is active again. Values that WLED would reset on partial updates are sent along unchanged.
+- [Shairport Sync](https://github.com/mikebrady/shairport-sync) and [NQPTP](https://github.com/mikebrady/nqptp) receive the
+  audio, a small Go program (`bridge/`) analyses it, and [cliairplay](https://github.com/music-assistant/airplay-cli) plays the test pattern.
+- Build: `docker build -t airplay-wled .` · Tests: `docker run --rm -v "$PWD/bridge":/src -w /src golang:1.26-alpine go test ./...`
+
+## Disclaimer
+
+- **Flashing lights:** music-reactive effects can trigger seizures in people with photosensitive epilepsy.
+- **No warranty:** use at your own risk. The authors are not liable for damage to devices, installations or data.
+- **Home network only:** the web interface has no login. Do not expose it to the internet.
+- **Not affiliated:** this is an independent hobby project, not affiliated with or endorsed by Apple, Sonos, WLED, Unraid or
+  Music Assistant. AirPlay, iPhone and Apple TV are trademarks of Apple Inc. All other names belong to their respective owners.
+- Much of this project was written with the help of AI (Claude).
+
+## License
+
+The code in this repository is under the [MIT License](LICENSE). The container image also contains third-party software
+under its own licenses, among others NQPTP (GPL-2.0), cliairplay (GPL-3.0, texts in `/opt/cliairplay`), FFmpeg (LGPL),
+Shairport Sync and Alpine Linux packages. The [Dockerfile](Dockerfile) lists sources and versions.
+
+---
+
+# Deutsch
+
+[English](#wled-airplay-sync) · **Deutsch**
+
+Ein AirPlay-2-Empfänger als Docker-Container, der [WLED](https://kno.wled.ge) synchron zu deinen Lautsprechern auf Musik
+reagieren lässt. Er analysiert den Ton direkt, statt über ein Mikrofon mitzuhören, und schickt das Ergebnis als Audio Sync
+(V2) an WLED.
+
+- **Von selbst zurück zum Mikrofon:** Beim Abspielen schaltet WLED auf AirPlay, danach wieder aufs Mikrofon.
+- **Gemessener Offset:** Der Container spielt ein Testmuster auf einem AirPlay-Lautsprecher, WLED hört zu, der Versatz wird automatisch gesetzt.
+- **Alles auf der Weboberfläche**, auf Deutsch und Englisch.
+
+> **Stand:** Entwickelt für WLED 16.1.0, getestet mit simulierten WLED-Geräten und AirPlay 2 zwischen zwei Containern.
+> Rückmeldungen aus echten Umgebungen sind willkommen.
 
 ## Voraussetzungen
 
-- WLED 16.1.0, dort AudioReactive **aktiviert** (Config → Usermods). Den Sync-Modus stellt die Bridge selbst um.
-- Container, iPhone, Sonos und WLED im selben Netz/VLAN.
+- WLED mit **aktiviertem** AudioReactive (Config → Usermods). Den Sync-Modus stellt der Container selbst um.
+- Container, iPhone, Lautsprecher und WLED im selben Netz/VLAN.
+- Ein Docker-Host mit x86-64. Das automatische Einmessen braucht außerdem ein Mikrofon am WLED-Controller.
 
 ## Installation auf Unraid
 
@@ -17,51 +111,46 @@ WLED Audio Sync (V2) an WLED. Beim Abspielen schaltet WLED auf AirPlay, danach z
 
        wget -O /boot/config/plugins/dockerMan/templates-user/my-airplay-wled.xml https://raw.githubusercontent.com/daranto/WLED-Airplay-Sync/main/unraid/airplay-wled.xml
 
-2. Docker → Add Container → Template `airplay-wled`. Netzwerk `br0`, eine freie feste IP eintragen.
-3. Oberfläche öffnen (`http://<Container-IP>:8080`), WLED-Adresse eintragen, speichern und „Testsignal starten". Die LEDs reagieren ohne Ton.
+2. Docker → Add Container → Template `airplay-wled`. Netzwerk `br0` und eine freie feste IP eintragen.
+3. `http://<Container-IP>:8080` öffnen, WLED-Adresse eintragen und speichern.
 
-Das Image `ghcr.io/daranto/wled-airplay-sync:latest` (x86-64) baut GitHub Actions bei jeder Änderung auf `main`.
-Updates erscheinen in Unraid wie bei anderen Containern. Selbst bauen: `docker build -t airplay-wled .`
+Auf anderen Linux-Hosts hilft die [docker-compose.yml](docker-compose.yml).
 
 ## Benutzung
 
-Am iPhone im AirPlay-Menü Sonos **und** „WLED" auswählen, in WLED einen Effekt mit ♪ oder ♫ wählen.
+1. **Einmal einmessen:** Einen AirPlay-Lautsprecher bei den LEDs wählen und „Automatisch einmessen“ drücken. Das Testmuster
+   läuft etwa 25 Sekunden in der aktuellen Lautstärke und muss am WLED-Mikrofon gut hörbar sein.
+2. **Prüfen:** „Ton und Licht vergleichen“ spielt einen Schlag pro Sekunde, dazu blitzen die LEDs. Den Rest verschiebt der „Feinabgleich“.
+3. **Abspielen:** Im AirPlay-Menü die Lautsprecher **und** dieses Gerät auswählen, in WLED einen Effekt mit ♪ oder ♫.
 
-**Einmessen:** Auf der Oberfläche einen AirPlay-Lautsprecher in der Nähe der LEDs wählen und „Automatisch einmessen"
-drücken. Der Container spielt dort etwa 25 s lang ein Testmuster, WLED hört mit seinem Mikrofon zu, und aus der
-Verschiebung ergibt sich der Offset. Der Lautsprecher nutzt seine aktuelle Lautstärke und muss am Mikrofon gut hörbar sein.
-
-**Prüfen:** „Ton und Licht vergleichen" spielt einen Schlag pro Sekunde und lässt die LEDs dazu blitzen. Mit dem Regler
-„Feinabgleich" lässt sich der Rest nach Gehör verschieben, das wirkt sofort.
-
-Währenddessen ist der Container am iPhone nicht auswählbar. Wurde nie eingemessen, versucht er es beim ersten Abspielen
-mit der laufenden Musik (abschaltbar), sonst gilt ein Schätzwert.
+Nach einem Wechsel von Lautsprecher oder Standort neu einmessen. Währenddessen verschwindet das Gerät aus dem AirPlay-Menü.
 
 ## Einstellungen
 
-Alles wird auf der Weboberfläche eingestellt und gilt sofort: AirPlay-Name, WLED-Adressen, Empfindlichkeit,
-Mikrofon-Umschaltung, Wartezeit, automatisches Einmessen und fester Offset. Gespeichert wird in `/data/settings.json`.
-
-Für Compose lassen sich Startwerte als Variablen setzen. Sie gelten nur, bis zum ersten Mal auf der Oberfläche
-gespeichert wurde: `AIRPLAY_NAME`, `WLED_HOSTS` (mit Komma getrennt), `SENSITIVITY`, `MIC_SWITCH`, `IDLE_SECONDS`,
-`AUTO_CALIBRATE`, `OFFSET_MS` (`auto` oder Zahl). Immer als Variable: `WEB_PORT` (Standard 8080) und `ENABLE_AVAHI`.
+Änderungen gelten sofort und liegen in `/data/settings.json`. Startwerte lassen sich als Umgebungsvariablen setzen. Sie gelten,
+bis zum ersten Mal auf der Weboberfläche gespeichert wurde: `AIRPLAY_NAME`, `WLED_HOSTS` (mit Komma getrennt),
+`SENSITIVITY`, `MIC_SWITCH`, `IDLE_SECONDS`, `OFFSET_MS` (`auto` oder eine Zahl).
+Immer aus der Umgebung kommen `WEB_PORT` (Standard 8080), `ENABLE_AVAHI` und `TZ`.
 
 ## Fehlersuche
 
-- **„WLED" fehlt im AirPlay-Menü:** anderes VLAN oder mDNS blockiert.
-- **Wiedergabe startet nicht:** UDP 319/320 prüfen (nur ein AirPlay-2-Empfänger pro IP).
-- **Kein Lautsprecher in der Liste:** mDNS prüfen. Apple TV und Macs können eine Kopplung verlangen und sind dann nicht nutzbar.
-- **„Uhr des Lautsprechers synchronisiert sich nicht":** UDP 319/320 zwischen Lautsprecher und Container ist blockiert.
-- **Einmessen meldet „zu wenige Mikrofondaten":** Multicast `239.0.0.1` kommt nicht an, IGMP-Snooping bzw. Querier prüfen.
+- **Gerät oder Lautsprecher fehlen:** anderes VLAN oder mDNS blockiert.
+- **Wiedergabe startet nicht oder die Uhr des Lautsprechers synchronisiert sich nicht:** UDP 319/320 prüfen. Nur ein AirPlay-2-Empfänger pro IP-Adresse.
+- **Zu wenige Mikrofondaten:** Multicast `239.0.0.1` kommt nicht an. IGMP-Snooping und Querier prüfen.
+- **Apple TV oder Mac zum Einmessen:** Sie können eine Kopplung verlangen, das wird nicht unterstützt.
 - **WLED mit Einstellungs-PIN:** Die Umschaltung wird abgelehnt.
-- Die Oberfläche hat keine Anmeldung und gehört nur ins Heimnetz.
 
-## Technik
+## Haftungsausschluss
 
-- Der Moduswechsel läuft über `/json/cfg` mit `"sv": false`: kein Schreiben in den Flash, nach einem
-  WLED-Neustart ist wieder das Mikrofon aktiv. Werte, die WLED bei Teil-Updates zurücksetzen würde
-  (FPS, Auto-Weiß, Gamma, Fernbedienungen), schickt die Bridge unverändert mit.
-- Tests: `docker run --rm -v "$PWD/bridge":/src -w /src golang:1.26-alpine go test ./...`
-- `test/` enthält WLED-Attrappe und AirPlay-Testsender (klassisches AirPlay). AirPlay 2 lässt sich mit einem zweiten Container als Lautsprecher testen..
-- Zum Einmessen liegt im Image [cliairplay](https://github.com/music-assistant/airplay-cli) von Music Assistant (GPL-3.0,
-  Lizenztexte unter `/opt/cliairplay`). Es läuft als eigenes Programm; solange ruht der AirPlay-Empfang, weil beide UDP 319/320 brauchen.
+- **Blitzendes Licht:** Musikgesteuerte Effekte können bei Menschen mit photosensitiver Epilepsie Anfälle auslösen.
+- **Keine Gewähr:** Benutzung auf eigene Gefahr. Keine Haftung für Schäden an Geräten, Installationen oder Daten.
+- **Nur im Heimnetz:** Die Weboberfläche hat keine Anmeldung und gehört nicht ins Internet.
+- **Unabhängig:** Dies ist ein privates Hobbyprojekt ohne Verbindung zu Apple, Sonos, WLED, Unraid oder Music Assistant.
+  AirPlay, iPhone und Apple TV sind Marken der Apple Inc., alle anderen Namen gehören ihren jeweiligen Inhabern.
+- Große Teile des Projekts sind mit Hilfe von KI (Claude) entstanden.
+
+## Lizenz
+
+Der Code in diesem Repository steht unter der [MIT-Lizenz](LICENSE). Das Container-Image enthält zusätzlich Software Dritter
+unter eigenen Lizenzen, unter anderem NQPTP (GPL-2.0), cliairplay (GPL-3.0, Texte unter `/opt/cliairplay`), FFmpeg (LGPL),
+Shairport Sync und Alpine-Pakete. Quellen und Versionen stehen im [Dockerfile](Dockerfile).

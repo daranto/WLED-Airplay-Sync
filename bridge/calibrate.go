@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
 	"net"
 	"time"
@@ -119,18 +117,21 @@ func stats(x []float64) (mean, sd float64) {
 	return mean, math.Sqrt(sd / float64(len(x)))
 }
 
+func errFewData(n int) error {
+	return msg("Too little microphone data (%d packets). Does multicast 239.0.0.1 reach the container?", "Zu wenige Mikrofondaten (%d Pakete). Kommt Multicast 239.0.0.1 im Container an?", n)
+}
+
 // evalCalibration akzeptiert nur eindeutige, in beiden Hälften übereinstimmende Ergebnisse.
 func evalCalibration(ref, mic []onset, from, to int64) (float64, error) {
 	if float64(len(mic)) < float64(to-from)/1e9*10 {
-		return 0, fmt.Errorf("zu wenige Mikrofondaten (%d Pakete); kommt Multicast 239.0.0.1 im Container an?", len(mic))
+		return 0, errFewData(len(mic))
 	}
 	lag, score, second := findLag(ref, mic, from, to)
 	mid := (from + to) / 2
 	a, _, _ := findLag(ref, mic, from, mid)
 	b, _, _ := findLag(ref, mic, mid, to)
-	info := fmt.Sprintf("Versatz %.0f ms, Korrelation %.2f, Mehrdeutigkeit %.2f, Hälften %.0f/%.0f ms", lag, score, second, a, b)
 	if score < 0.15 || second > 0.9 || math.Abs(a-b) > 40 || math.Abs(a-lag) > 40 {
-		return 0, errors.New("kein eindeutiges Ergebnis (" + info + "); läuft die Musik hörbar über die Lautsprecher?")
+		return 0, msg("No clear result (match %.0f %%). Is the music audible at the microphone?", "Kein eindeutiges Ergebnis (Übereinstimmung %.0f %%). Ist die Musik am Mikrofon gut hörbar?", score*100)
 	}
 	return lag, nil
 }
@@ -138,7 +139,7 @@ func evalCalibration(ref, mic []onset, from, to int64) (float64, error) {
 // evalPattern wertet das Testmuster aus. spread ist die Abweichung zwischen drei Teilmessungen in ms.
 func evalPattern(ref, mic []onset, from, to int64) (lag, spread float64, err error) {
 	if float64(len(mic)) < float64(to-from)/1e9*10 {
-		return 0, 0, fmt.Errorf("Zu wenige Mikrofondaten (%d Pakete). Kommt Multicast 239.0.0.1 im Container an?", len(mic))
+		return 0, 0, errFewData(len(mic))
 	}
 	lag, score, second := findLag(ref, mic, from, to)
 	lo, hi := lag, lag
@@ -148,7 +149,7 @@ func evalPattern(ref, mic []onset, from, to int64) (lag, spread float64, err err
 	}
 	spread = hi - lo
 	if score < 0.15 || second > 0.7 || spread > 30 {
-		return 0, 0, fmt.Errorf("Kein eindeutiges Ergebnis (Übereinstimmung %.0f %%, Streuung %.0f ms). Bitte den Lautsprecher lauter stellen und Nebengeräusche vermeiden.", score*100, spread)
+		return 0, 0, msg("No clear result (match %.0f %%, spread %.0f ms). Please turn up the speaker and avoid background noise.", "Kein eindeutiges Ergebnis (Übereinstimmung %.0f %%, Streuung %.0f ms). Bitte den Lautsprecher lauter stellen und Nebengeräusche vermeiden.", score*100, spread)
 	}
 	return lag, spread, nil
 }
