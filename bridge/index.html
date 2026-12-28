@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirPlay → WLED</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#151618);--fg:light-dark(#1c1d1f,#ececea);--mut:light-dark(#62656a,#9a9da3);--line:light-dark(#d5d5d0,#303236);--acc:light-dark(#b3470c,#ff9a55)}
+body{margin:0 auto;max-width:36rem;padding:2rem 1.25rem;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
+h1{font-size:1.35rem;margin:0}h2{font-size:1rem;margin:2rem 0 .5rem}
+p{margin:.25rem 0}.mut{color:var(--mut);font-size:.9rem}.err{color:var(--acc)}
+#bars{display:flex;gap:4px;height:90px;align-items:end;margin:1.25rem 0;border-bottom:1px solid var(--line)}
+#bars i{flex:1;height:100%;background:var(--acc);transform-origin:bottom;transform:scaleY(0);transition:transform 80ms linear}
+.host{border-top:1px solid var(--line);padding:.6rem 0;overflow-wrap:anywhere}
+button{font:inherit;padding:.5rem .9rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;cursor:pointer;margin:.5rem .5rem 0 0}
+button:hover{border-color:var(--acc)}button:disabled{opacity:.5;cursor:default}
+input[type=range]{width:100%;accent-color:var(--acc)}
+</style>
+<h1 id="name">AirPlay → WLED</h1>
+<p id="state" class="mut">Verbinde …</p>
+<div id="bars" aria-hidden="true"></div>
+<div id="hosts"></div>
+<h2>Synchronität</h2>
+<p id="cal"></p>
+<p id="calmsg" class="mut"></p>
+<button id="bcal">Neu einmessen</button><button id="breset">Messung verwerfen</button>
+<h2><label for="trim">Feinabgleich: <span id="tv">0</span> ms</label></h2>
+<input id="trim" type="range" min="-300" max="300" step="5" value="0">
+<p class="mut">Licht zu spät: nach links. Licht zu früh: nach rechts.</p>
+<h2>Test</h2>
+<p class="mut">Schickt 20 Sekunden lang künstliche Beats an WLED, ohne Ton und ohne AirPlay.</p>
+<button id="btest">Testsignal starten</button>
+<p id="msg" class="err" role="status"></p>
+<script>
+const $=i=>document.getElementById(i),bars=$('bars');
+for(let i=0;i<16;i++)bars.append(document.createElement('i'));
+let drag=false;
+async function post(u){$('msg').textContent='';try{const r=await fetch(u,{method:'POST'});if(!r.ok)$('msg').textContent=(await r.json()).error}catch{$('msg').textContent='Dienst nicht erreichbar'}}
+$('bcal').onclick=()=>post('api/calibrate');$('breset').onclick=()=>post('api/calibration/reset');$('btest').onclick=()=>post('api/test');
+$('trim').oninput=e=>{drag=true;$('tv').textContent=e.target.value};
+$('trim').onchange=async e=>{await post('api/trim?ms='+e.target.value);drag=false};
+async function tick(){
+  try{
+    const s=await(await fetch('api/status')).json();
+    $('name').textContent=s.name+' (AirPlay → WLED)';
+    $('state').textContent=s.test?'Testsignal läuft':s.active?'AirPlay spielt':'Bereit, WLED nutzt das Mikrofon';
+    s.levels.forEach((v,i)=>bars.children[i].style.transform=`scaleY(${v/255})`);
+    $('hosts').replaceChildren(...s.hosts.map(h=>{const d=document.createElement('div');d.className='host';
+      const a=document.createElement('div');a.textContent=`${h.host}: ${h.mode}`;
+      const m=document.createElement('div');m.className=h.error?'err':'mut';
+      m.textContent=h.error||`Offset ${Math.round(h.offset_ms)} ms, Netzlaufzeit ${h.rtt_ms.toFixed(1)} ms, ${h.packets} Pakete`;d.append(a,m);return d}));
+    $('cal').textContent=s.fixed_offset?'Fester Offset über OFFSET_MS':s.acoustic_ms!=null?`Eingemessen am ${s.calibrated_at}: Ton kommt ${Math.round(s.acoustic_ms)} ms nach Sollzeit an`:'Noch nicht eingemessen, Offset ist geschätzt';
+    $('calmsg').textContent=s.calibration?'Letzte Messung '+s.calibration:'';
+    $('bcal').disabled=s.calibrating||s.fixed_offset;
+    if(!drag){$('trim').value=s.trim_ms;$('tv').textContent=s.trim_ms}
+  }catch{$('state').textContent='Dienst nicht erreichbar'}
+  setTimeout(tick,document.hidden?2000:120);
+}
+tick();
+</script>
+</html>

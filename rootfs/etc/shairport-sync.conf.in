@@ -1,0 +1,15 @@
+general =
+{
+  name = "${AIRPLAY_NAME}";
+  output_backend = "blockaudio";
+  ignore_volume_control = "yes"; // Lichteffekte sind unabhängig von der Lautstärke
+  airplay_device_id = @DEVICE_ID@;
+  audio_backend_buffer_desired_length_in_seconds = 1.0;
+};
+blockaudio =
+{
+  name = "/tmp/shairport-sync-blockaudio";
+  output_format = "S16_LE";
+  output_rate = "auto";
+  output_channels = 2;
+};

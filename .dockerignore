@@ -1,0 +1,4 @@
+*
+!bridge
+!rootfs
+bridge/*_test.go
