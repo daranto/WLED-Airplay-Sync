@@ -1,0 +1,22 @@
+# Gives the container its own IP address in your home network. Use this if UDP 319/320
+# or mDNS are already taken on the host. Adjust the four marked values.
+services:
+  airplay-wled:
+    image: ghcr.io/daranto/wled-airplay-sync:latest
+    cap_add: [SYS_NICE]
+    restart: unless-stopped
+    networks:
+      lan:
+        ipv4_address: 192.168.1.60   # free address outside the DHCP range
+    volumes:
+      - ./data:/data
+
+networks:
+  lan:
+    driver: macvlan
+    driver_opts:
+      parent: eth0                   # network interface of the host
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24     # your home network
+          gateway: 192.168.1.1       # your router

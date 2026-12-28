@@ -24,6 +24,40 @@ WLED as Audio Sync (V2).
 - Container, iPhone, speakers and WLED on the same network/VLAN.
 - An x86-64 Docker host. Automatic calibration also needs a microphone on the WLED controller.
 
+## Installation with Docker
+
+Works on any x86-64 Linux host. Docker Desktop on macOS and Windows is not suitable, because AirPlay discovery and timing
+need direct access to your network.
+
+**Option A: host network.** The simplest way, if UDP 319/320 are free on the host:
+
+```bash
+mkdir airplay-wled && cd airplay-wled
+wget https://raw.githubusercontent.com/daranto/WLED-Airplay-Sync/main/docker-compose.yml
+docker compose up -d
+```
+
+Or without Compose:
+
+```bash
+docker run -d --name airplay-wled --network host --cap-add SYS_NICE --restart unless-stopped \
+  -v airplay-wled:/data ghcr.io/daranto/wled-airplay-sync:latest
+```
+
+If the host already runs Avahi (check with `systemctl is-active avahi-daemon`), set `ENABLE_AVAHI=0` and enable the two
+commented volumes in the Compose file. The container then uses the host's Avahi.
+
+**Option B: own IP address.** Use [docker-compose.macvlan.yml](docker-compose.macvlan.yml) if another AirPlay receiver or
+PTP service runs on the host. Adjust interface, subnet, gateway and address first. The host itself cannot reach a macvlan
+container, so open the web interface from another device. This normally does not work over Wi-Fi.
+
+Then open `http://<ip>:8080` (host address for option A, container address for option B), enter your WLED address and save.
+
+A host firewall must allow the home network to reach the container: TCP 7000 and 8080, UDP 319, 320, 5353 and 11988, plus
+the dynamic ports AirPlay negotiates (32768–60999).
+
+Update: `docker compose pull && docker compose up -d`
+
 ## Installation on Unraid
 
 1. Fetch the template in the Unraid terminal:
@@ -32,8 +66,6 @@ WLED as Audio Sync (V2).
 
 2. Docker → Add Container → template `airplay-wled`. Use network `br0` and enter a free static IP.
 3. Open `http://<container-ip>:8080`, enter your WLED address and save.
-
-On other Linux hosts, use [docker-compose.yml](docker-compose.yml).
 
 ## Usage
 
@@ -105,6 +137,40 @@ reagieren lässt. Er analysiert den Ton direkt, statt über ein Mikrofon mitzuh�
 - Container, iPhone, Lautsprecher und WLED im selben Netz/VLAN.
 - Ein Docker-Host mit x86-64. Das automatische Einmessen braucht außerdem ein Mikrofon am WLED-Controller.
 
+## Installation mit Docker
+
+Läuft auf jedem Linux-Host mit x86-64. Docker Desktop unter macOS und Windows eignet sich nicht, weil AirPlay für Suche und
+Zeitabgleich direkten Zugang zum Netzwerk braucht.
+
+**Variante A: Host-Netzwerk.** Der einfachste Weg, wenn UDP 319/320 auf dem Host frei sind:
+
+```bash
+mkdir airplay-wled && cd airplay-wled
+wget https://raw.githubusercontent.com/daranto/WLED-Airplay-Sync/main/docker-compose.yml
+docker compose up -d
+```
+
+Oder ohne Compose:
+
+```bash
+docker run -d --name airplay-wled --network host --cap-add SYS_NICE --restart unless-stopped \
+  -v airplay-wled:/data ghcr.io/daranto/wled-airplay-sync:latest
+```
+
+Läuft auf dem Host schon Avahi (prüfen mit `systemctl is-active avahi-daemon`), in der Compose-Datei `ENABLE_AVAHI=0` setzen
+und die beiden auskommentierten Volumes aktivieren. Der Container nutzt dann das Avahi des Hosts.
+
+**Variante B: eigene IP-Adresse.** Die [docker-compose.macvlan.yml](docker-compose.macvlan.yml) nehmen, wenn auf dem Host
+schon ein AirPlay-Empfänger oder PTP-Dienst läuft. Vorher Interface, Subnetz, Gateway und Adresse anpassen. Der Host selbst
+erreicht einen macvlan-Container nicht, die Weboberfläche also von einem anderen Gerät öffnen. Über WLAN klappt das meist nicht.
+
+Danach `http://<IP>:8080` öffnen (Variante A: Adresse des Hosts, Variante B: Adresse des Containers), WLED-Adresse eintragen und speichern.
+
+Eine Firewall auf dem Host muss dem Heimnetz Zugriff erlauben: TCP 7000 und 8080, UDP 319, 320, 5353 und 11988, dazu die
+von AirPlay ausgehandelten dynamischen Ports (32768–60999).
+
+Aktualisieren: `docker compose pull && docker compose up -d`
+
 ## Installation auf Unraid
 
 1. Template im Unraid-Terminal holen:
@@ -113,8 +179,6 @@ reagieren lässt. Er analysiert den Ton direkt, statt über ein Mikrofon mitzuh�
 
 2. Docker → Add Container → Template `airplay-wled`. Netzwerk `br0` und eine freie feste IP eintragen.
 3. `http://<Container-IP>:8080` öffnen, WLED-Adresse eintragen und speichern.
-
-Auf anderen Linux-Hosts hilft die [docker-compose.yml](docker-compose.yml).
 
 ## Benutzung
 

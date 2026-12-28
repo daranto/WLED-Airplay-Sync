@@ -1,5 +1,5 @@
-# Alternative to the Unraid template, for Linux hosts using host networking.
-# UDP 319/320 must be free. If the host already runs Avahi, set ENABLE_AVAHI=0
+# For Linux hosts, using host networking.
+# UDP 319/320 must be free, otherwise use docker-compose.macvlan.yml. If the host already runs Avahi, set ENABLE_AVAHI=0
 # and enable the two commented volumes.
 services:
   airplay-wled:
