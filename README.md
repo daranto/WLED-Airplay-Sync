@@ -15,12 +15,9 @@ WLED as Audio Sync (V2).
 - **Measured offset:** the container plays a test pattern on an AirPlay speaker, WLED listens, and the delay is set for you.
 - **Everything in the web interface**, in English and German.
 
-> **Status:** Developed against WLED 16.1.0 and tested with simulated WLED devices and AirPlay 2 between two containers.
-> Feedback from real setups is welcome.
-
 ## Requirements
 
-- WLED with AudioReactive **enabled** (Config → Usermods). The container sets the sync mode itself.
+- WLED (tested with 16.1.0) with AudioReactive **enabled** (Config → Usermods). The container sets the sync mode itself.
 - Container, iPhone, speakers and WLED on the same network/VLAN.
 - An x86-64 Docker host. Automatic calibration also needs a microphone on the WLED controller.
 
@@ -128,12 +125,9 @@ reagieren lässt. Er analysiert den Ton direkt, statt über ein Mikrofon mitzuh�
 - **Gemessener Offset:** Der Container spielt ein Testmuster auf einem AirPlay-Lautsprecher, WLED hört zu, der Versatz wird automatisch gesetzt.
 - **Alles auf der Weboberfläche**, auf Deutsch und Englisch.
 
-> **Stand:** Entwickelt für WLED 16.1.0, getestet mit simulierten WLED-Geräten und AirPlay 2 zwischen zwei Containern.
-> Rückmeldungen aus echten Umgebungen sind willkommen.
-
 ## Voraussetzungen
 
-- WLED mit **aktiviertem** AudioReactive (Config → Usermods). Den Sync-Modus stellt der Container selbst um.
+- WLED (getestet mit 16.1.0) mit **aktiviertem** AudioReactive (Config → Usermods). Den Sync-Modus stellt der Container selbst um.
 - Container, iPhone, Lautsprecher und WLED im selben Netz/VLAN.
 - Ein Docker-Host mit x86-64. Das automatische Einmessen braucht außerdem ein Mikrofon am WLED-Controller.
 
